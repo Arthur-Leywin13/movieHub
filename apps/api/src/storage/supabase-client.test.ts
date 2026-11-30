@@ -28,21 +28,26 @@ test('Supabase : demande un lien de téléchargement signé sans exposer la serv
 });
 
 test('Supabase : obtient une URL signée pour un upload unique', async () => {
+  let requestBody = '';
   const client = new SupabaseStorageClient({
     projectUrl: 'https://demo.supabase.co',
     serviceRoleKey: 'service-role-secret-that-must-stay-server-side',
     bucket: 'private-test',
   }, {
-    fetch: async () => ({
+    fetch: async (_url, init) => {
+      requestBody = init.body ?? '';
+      return ({
       status: 200, ok: true,
       text: async () => JSON.stringify({ url: '/object/upload/sign/private-test/image/test.png?token=upload-token' }),
       headers: { get: () => null },
-    }),
+    });
+    },
   });
   assert.equal(
     await client.presignPut('image/test.png', 600),
     'https://demo.supabase.co/storage/v1/object/upload/sign/private-test/image/test.png?token=upload-token',
   );
+  assert.deepEqual(JSON.parse(requestBody), { upsert: true });
 });
 
 test('Supabase : multipart est explicitement refusé (R2 reste nécessaire pour reprise)', async () => {
