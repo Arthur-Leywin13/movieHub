@@ -66,12 +66,12 @@ export class SupabaseStorageClient {
     };
   }
 
-  private async jsonRequest(path: string, body: unknown): Promise<Record<string, unknown>> {
+  private async jsonRequest(path: string, body: unknown, extraHeaders: Record<string, string> = {}): Promise<Record<string, unknown>> {
     let response: SupabaseStorageResponse;
     try {
       response = await this.fetchFn(`${this.baseUrl}/storage/v1/${path}`, {
         method: 'POST',
-        headers: this.headers({ 'content-type': 'application/json' }),
+        headers: this.headers({ 'content-type': 'application/json', ...extraHeaders }),
         body: JSON.stringify(body),
       });
     } catch {
@@ -111,7 +111,8 @@ export class SupabaseStorageClient {
   async presignPut(key: string, _expiresSeconds: number): Promise<string> {
     const result = await this.jsonRequest(
       `object/upload/sign/${encodeURIComponent(this.cfg.bucket)}/${encodeObjectPath(key)}`,
-      { upsert: true },
+      {},
+      { 'x-upsert': 'true' },
     );
     return this.absoluteSignedUrl(result['signedURL'] ?? result['signedUrl'] ?? result['url']);
   }
