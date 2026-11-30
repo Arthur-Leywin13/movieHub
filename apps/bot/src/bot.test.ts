@@ -466,6 +466,7 @@ test('personnaliser : nouvelle saison, nouveaux épisodes, version d’un nouvel
   await admin.press(`act:season:${c['id']}`);
   await admin.press('n:1');
   await admin.say('2024-05-01');
+  await admin.press('c:draft'); // conserver la saison en brouillon
   await admin.settle();
   assert.match(admin.text(), /Saison 1 créée/);
 
