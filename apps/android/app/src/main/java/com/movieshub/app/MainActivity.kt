@@ -1444,7 +1444,7 @@ private fun DetailScreen(item: MediaItem?, loading: Boolean, isFavorite: Boolean
                 episodesError?.let { message ->
                     MovieHubText("Épisodes indisponibles : $message", color = UiColors.muted, fontSize = 12.sp)
                 }
-                item.seasons.forEach { season ->
+                item?.seasons.orEmpty().forEach { season ->
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         MovieHubText(season.title?.takeIf { it.isNotBlank() } ?: "Saison ${season.number}", color = UiColors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -1463,7 +1463,7 @@ private fun DetailScreen(item: MediaItem?, loading: Boolean, isFavorite: Boolean
                                 MovieHubText("Aucune version vidéo publiée.", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                             } else episode.versions.forEach { version ->
                                 OutlinedButton(
-                                    onClick = { onDownload(version, "${item.title} - S${season.number}E${episode.number}") },
+                                    onClick = { onDownload(version, "${item?.title ?: "Contenu"} - S${season.number}E${episode.number}") },
                                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = UiColors.accent)
                                 ) {
