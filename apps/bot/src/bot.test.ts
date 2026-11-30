@@ -483,6 +483,7 @@ test('personnaliser : nouvelle saison, nouveaux épisodes, version d’un nouvel
   assert.match(admin.text(), /Créer 1 épisode/);
   await admin.press('c:ok');
   await admin.press('c:draft'); // conserver les épisodes et leurs versions en brouillon
+  await admin.press('c:keep'); // ne pas modifier le statut de la saison
   await admin.settle();
   assert.match(admin.text(), /1 épisode\(s\) créé\(s\) en brouillon/);
 
