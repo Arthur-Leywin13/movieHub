@@ -111,7 +111,7 @@ export class SupabaseStorageClient {
   async presignPut(key: string, _expiresSeconds: number): Promise<string> {
     const result = await this.jsonRequest(
       `object/upload/sign/${encodeURIComponent(this.cfg.bucket)}/${encodeObjectPath(key)}`,
-      {},
+      { upsert: true },
     );
     return this.absoluteSignedUrl(result['signedURL'] ?? result['signedUrl'] ?? result['url']);
   }
