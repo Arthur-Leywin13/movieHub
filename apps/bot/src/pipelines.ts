@@ -239,7 +239,11 @@ export async function runPipeline(s: Session, deps: PipelineDeps): Promise<Pipel
     }
     case 'edit:episodes': {
       if (!d['confirmed']) throw new UserError('Création non confirmée.');
-      if (d['publishSeason']) await run.publish(`/admin/seasons/${d['seasonId']}/status`, 'season');
+      // Une saison doit être publiée pour que ses épisodes soient visibles dans le catalogue public.
+      // Si l'utilisateur choisit de publier les épisodes, publier aussi leur saison parente.
+      if (d['publishSeason'] || d['publishEpisodes']) {
+        await run.publish(`/admin/seasons/${d['seasonId']}/status`, 'season');
+      }
       await episodes(run, d['seasonId'], d['episodes'], Boolean(d['publishEpisodes']));
       return done(`${d['episodes'].length} épisode(s) créé(s)${d['publishEpisodes'] ? ' et publié(s)' : ' en brouillon'}.`, contentId);
     }
