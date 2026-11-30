@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Bot } from '../bot.ts';
@@ -41,8 +41,8 @@ export class FakeTelegram implements TelegramPort {
     if (!f) throw new Error('fichier inconnu');
     return { filePath: f.path, size: f.size };
   }
-  async downloadFile(): Promise<Buffer> {
-    throw new Error('non utilisé');
+  async downloadFile(filePath: string): Promise<Buffer> {
+    return readFile(filePath);
   }
   /** Enregistre un fichier local (octets aléatoires) et renvoie son file_id Telegram. */
   async registerFile(size: number): Promise<string> {
