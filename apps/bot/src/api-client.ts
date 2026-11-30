@@ -59,7 +59,15 @@ export class ApiClient {
     } catch {
       throw new ApiError(0, 'UPLOAD_UNREACHABLE', 'Envoi vers le stockage impossible');
     }
-    if (!res.ok) throw new ApiError(res.status, 'UPLOAD_REJECTED', `Stockage : envoi refusé (HTTP ${res.status})`);
+    if (!res.ok) {
+      const body = (await res.text()).slice(0, 400);
+      let reason = body;
+      try {
+        const parsed = JSON.parse(body) as J;
+        reason = String(parsed['message'] ?? parsed['error'] ?? parsed['statusCode'] ?? body);
+      } catch { /* Le stockage peut renvoyer du texte brut. */ }
+      throw new ApiError(res.status, 'UPLOAD_REJECTED', `Stockage : envoi refusé (HTTP ${res.status})${reason ? ` — ${reason}` : ''}`);
+    }
     return res.headers.get('etag') ?? '';
   }
 }
