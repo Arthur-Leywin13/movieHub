@@ -172,6 +172,12 @@ internal data class VideoVersion(
     val durationSeconds: Int?
 )
 
+internal data class SeasonItem(val id: String, val number: Int, val title: String?, val episodeCount: Int)
+internal data class EpisodeItem(
+    val id: String, val number: Int, val title: String?, val description: String?,
+    val durationSeconds: Int?, val versions: List<VideoVersion>
+)
+
 internal data class MediaItem(
     val id: String,
     val title: String,
@@ -181,7 +187,8 @@ internal data class MediaItem(
     val poster: String? = null,
     val slug: String = id,
     val trailerUrl: String? = null,
-    val versions: List<VideoVersion> = emptyList()
+    val versions: List<VideoVersion> = emptyList(),
+    val seasons: List<SeasonItem> = emptyList()
 )
 
 internal object MoviesHubApi {
@@ -368,6 +375,34 @@ internal object MoviesHubApi {
         runCatching { parseItem(JSONObject(get("/contents/${java.net.URLEncoder.encode(slug, "UTF-8")}"))) }.getOrNull()
     }
 
+    suspend fun seasonEpisodes(seasonId: String): List<EpisodeItem> = withContext(Dispatchers.IO) {
+        val root = JSONObject(get("/seasons/${java.net.URLEncoder.encode(seasonId, "UTF-8")}/episodes"))
+        val array = root.optJSONArray("episodes") ?: return@withContext emptyList()
+        buildList {
+            for (index in 0 until array.length()) {
+                val episode = array.optJSONObject(index) ?: continue
+                val versionsArray = episode.optJSONArray("versions")
+                val versions = buildList {
+                    if (versionsArray != null) for (versionIndex in 0 until versionsArray.length()) {
+                        val version = versionsArray.optJSONObject(versionIndex) ?: continue
+                        val versionId = version.optString("id")
+                        if (versionId.isBlank()) continue
+                        val height = version.optInt("height").takeIf { it > 0 }
+                        val label = version.optString("label").takeIf { it.isNotBlank() }
+                            ?: height?.let { "${it}p" } ?: "Version vidéo ${versionIndex + 1}"
+                        add(VideoVersion(versionId, label, height, version.optInt("durationSeconds").takeIf { it > 0 }))
+                    }
+                }
+                add(EpisodeItem(
+                    id = episode.optString("id"), number = episode.optInt("number"),
+                    title = episode.optString("title").takeIf { it.isNotBlank() && it != "null" },
+                    description = episode.optString("description").takeIf { it.isNotBlank() && it != "null" },
+                    durationSeconds = episode.optInt("durationSeconds").takeIf { it > 0 }, versions = versions
+                ))
+            }
+        }.sortedBy { it.number }
+    }
+
     private fun parseMedia(raw: String): List<MediaItem> {
         val root = JSONObject(raw)
         val result = mutableListOf<MediaItem>()
@@ -413,6 +448,20 @@ internal object MoviesHubApi {
                 add(VideoVersion(versionId, label, height, version.optInt("durationSeconds").takeIf { it > 0 }))
             }
         }
+        val seasonsArray = source.optJSONArray("seasons")
+        val seasons = buildList {
+            if (seasonsArray != null) for (index in 0 until seasonsArray.length()) {
+                val season = seasonsArray.optJSONObject(index) ?: continue
+                val seasonId = season.optString("id")
+                if (seasonId.isBlank()) continue
+                add(SeasonItem(
+                    id = seasonId,
+                    number = season.optInt("number"),
+                    title = season.optString("title").takeIf { it.isNotBlank() && it != "null" },
+                    episodeCount = season.optInt("episodeCount")
+                ))
+            }
+        }.sortedBy { it.number }
         return MediaItem(
             id = id,
             slug = source.optString("slug", id),
@@ -422,7 +471,8 @@ internal object MoviesHubApi {
             description = source.optString("description", ""),
             poster = poster,
             trailerUrl = trailerUrl,
-            versions = versions
+            versions = versions,
+            seasons = seasons
         )
     }
 }
@@ -604,9 +654,9 @@ private fun MoviesHubApp(incomingShareUri: Uri?, onIncomingShareConsumed: () -> 
                             selected, detailLoading,
                             isFavorite = selected?.id in favoriteIds,
                             onBack = { goBack() },
-                            onDownload = { version ->
+                            onDownload = { version, title ->
                                 if (session == null) navigate(Screen.AUTH)
-                                else enqueuePrivateDownload(context, selected, version)
+                                else enqueuePrivateDownload(context, selected, version, title)
                             },
                             onFavorite = {
                                 val item = selected
@@ -1308,7 +1358,27 @@ private fun SearchScreen(query: String, onQuery: (String) -> Unit, onSelect: (Me
 }
 
 @Composable
-private fun DetailScreen(item: MediaItem?, loading: Boolean, isFavorite: Boolean, onBack: () -> Unit, onDownload: (VideoVersion) -> Unit, onFavorite: () -> Unit) {
+private fun DetailScreen(item: MediaItem?, loading: Boolean, isFavorite: Boolean, onBack: () -> Unit, onDownload: (VideoVersion, String) -> Unit, onFavorite: () -> Unit) {
+    var episodesBySeason by remember(item?.id) { mutableStateOf<Map<String, List<EpisodeItem>>>(emptyMap()) }
+    var episodesLoading by remember(item?.id) { mutableStateOf(false) }
+    var episodesError by remember(item?.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(item?.id, item?.seasons) {
+        val seasons = item?.seasons.orEmpty()
+        episodesBySeason = emptyMap()
+        episodesError = null
+        if (seasons.isNotEmpty()) {
+            episodesLoading = true
+            try {
+                val loaded = linkedMapOf<String, List<EpisodeItem>>()
+                for (season in seasons) loaded[season.id] = MoviesHubApi.seasonEpisodes(season.id)
+                episodesBySeason = loaded
+            } catch (error: Exception) {
+                episodesError = error.message ?: "Impossible de charger les épisodes."
+            } finally {
+                episodesLoading = false
+            }
+        } else episodesLoading = false
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Box(
             Modifier.fillMaxWidth().height(390.dp)
@@ -1364,6 +1434,49 @@ private fun DetailScreen(item: MediaItem?, loading: Boolean, isFavorite: Boolean
                 color = UiColors.muted, fontSize = 13.sp, lineHeight = 20.sp
             )
             Spacer(Modifier.height(22.dp))
+            if (!item?.seasons.isNullOrEmpty()) {
+                MovieHubText("SAISONS ET ÉPISODES", color = UiColors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                Spacer(Modifier.height(10.dp))
+                if (episodesLoading) {
+                    LinearProgressIndicator(color = UiColors.accent, modifier = Modifier.fillMaxWidth())
+                    MovieHubText("Chargement des épisodes…", color = UiColors.muted, fontSize = 12.sp)
+                }
+                episodesError?.let { message ->
+                    MovieHubText("Épisodes indisponibles : $message", color = UiColors.muted, fontSize = 12.sp)
+                }
+                item.seasons.forEach { season ->
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        MovieHubText(season.title?.takeIf { it.isNotBlank() } ?: "Saison ${season.number}", color = UiColors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        MovieHubText("${season.episodeCount} épisode(s)", color = UiColors.muted, fontSize = 11.sp)
+                    }
+                    val seasonEpisodes = episodesBySeason[season.id].orEmpty()
+                    if (!episodesLoading && episodesError == null && seasonEpisodes.isEmpty()) {
+                        MovieHubText("Aucun épisode publié pour cette saison.", color = UiColors.muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
+                    }
+                    seasonEpisodes.forEach { episode ->
+                        Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(UiColors.panel).padding(12.dp)) {
+                            MovieHubText("Épisode ${episode.number}${episode.title?.let { " — $it" } ?: ""}", color = UiColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            episode.description?.takeIf { it.isNotBlank() }?.let { MovieHubText(it, color = UiColors.muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 4.dp)) }
+                            episode.durationSeconds?.let { MovieHubText("${it / 60} min", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) }
+                            if (episode.versions.isEmpty()) {
+                                MovieHubText("Aucune version vidéo publiée.", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                            } else episode.versions.forEach { version ->
+                                OutlinedButton(
+                                    onClick = { onDownload(version, "${item.title} - S${season.number}E${episode.number}") },
+                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = UiColors.accent)
+                                ) {
+                                    Icon(Icons.Default.Download, null)
+                                    Spacer(Modifier.width(8.dp))
+                                    MovieHubText("Télécharger ${version.label}")
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+            }
             if (!item?.versions.isNullOrEmpty()) {
                 MovieHubText("Télécharge une version pour la regarder hors connexion.", color = UiColors.muted, fontSize = 12.sp)
             }
@@ -1372,7 +1485,7 @@ private fun DetailScreen(item: MediaItem?, loading: Boolean, isFavorite: Boolean
                 MovieHubText("TÉLÉCHARGER POUR REGARDER HORS CONNEXION", color = UiColors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                 item?.versions.orEmpty().forEach { version ->
                     OutlinedButton(
-                        onClick = { onDownload(version) },
+                        onClick = { onDownload(version, item?.title ?: "Film MovieHub") },
                         modifier = Modifier.fillMaxWidth().padding(top = 7.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = UiColors.accent)
                     ) {
