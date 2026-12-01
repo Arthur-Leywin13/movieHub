@@ -1446,38 +1446,82 @@ private fun DetailScreen(item: MediaItem?, loading: Boolean, isFavorite: Boolean
                 }
                 item?.seasons.orEmpty().forEach { season ->
                     Spacer(Modifier.height(12.dp))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        MovieHubText(season.title?.takeIf { it.isNotBlank() } ?: "Saison ${season.number}", color = UiColors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        MovieHubText("${season.episodeCount} épisode(s)", color = UiColors.muted, fontSize = 11.sp)
-                    }
                     val seasonEpisodes = episodesBySeason[season.id].orEmpty()
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            MovieHubText(season.title?.takeIf { it.isNotBlank() } ?: "Saison ${season.number}", color = UiColors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            MovieHubText("${seasonEpisodes.size} épisode(s) disponible(s)", color = UiColors.muted, fontSize = 11.sp)
+                        }
+                        Button(
+                            onClick = {
+                                seasonEpisodes.forEach { episode ->
+                                    episode.versions.firstOrNull()?.let { version ->
+                                        onDownload(version, "${item?.title ?: "Contenu"} - Saison ${season.number} - Épisode ${episode.number}")
+                                    }
+                                }
+                            },
+                            enabled = seasonEpisodes.any { it.versions.isNotEmpty() },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = UiColors.accent, contentColor = Color.Black)
+                        ) {
+                            Icon(Icons.Default.Download, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            MovieHubText("Télécharger la saison", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                     if (!episodesLoading && episodesError == null && seasonEpisodes.isEmpty()) {
                         MovieHubText("Aucun épisode publié pour cette saison.", color = UiColors.muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
                     }
                     seasonEpisodes.forEach { episode ->
-                        Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(UiColors.panel).padding(12.dp)) {
-                            MovieHubText("Épisode ${episode.number}${episode.title?.let { " — $it" } ?: ""}", color = UiColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            episode.description?.takeIf { it.isNotBlank() }?.let { MovieHubText(it, color = UiColors.muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 4.dp)) }
-                            episode.durationSeconds?.let { MovieHubText("${it / 60} min", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) }
-                            if (episode.versions.isEmpty()) {
-                                MovieHubText("Aucune version vidéo publiée.", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
-                            } else episode.versions.forEach { version ->
-                                val selectionKey = version.id
-                                val downloadTitle = "${item?.title ?: "Contenu"} - S${season.number}E${episode.number}"
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(
-                                        checked = selectedEpisodeVersions.containsKey(selectionKey),
-                                        onCheckedChange = { checked ->
-                                            if (checked) selectedEpisodeVersions[selectionKey] = version to downloadTitle
-                                            else selectedEpisodeVersions.remove(selectionKey)
-                                        },
-                                        colors = CheckboxDefaults.colors(checkedColor = UiColors.accent)
-                                    )
-                                    MovieHubText("Sélectionner ${version.label}", color = UiColors.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                                    TextButton(onClick = { onDownload(version, downloadTitle) }) {
-                                        Icon(Icons.Default.Download, null)
-                                        Spacer(Modifier.width(5.dp))
-                                        MovieHubText("Télécharger", color = UiColors.accent)
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp))
+                                .background(UiColors.panel).padding(10.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            if (!item?.poster.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = item?.poster,
+                                    contentDescription = "Couverture ${item?.title}",
+                                    modifier = Modifier.width(76.dp).height(108.dp).clip(RoundedCornerShape(8.dp)),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Box(
+                                    Modifier.width(76.dp).height(108.dp).clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xFF202630)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Movie, null, tint = UiColors.accent, modifier = Modifier.size(30.dp))
+                                }
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                MovieHubText("Saison ${season.number} • Épisode ${episode.number}", color = UiColors.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                episode.title?.takeIf { it.isNotBlank() }?.let {
+                                    MovieHubText(it, color = UiColors.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
+                                }
+                                episode.description?.takeIf { it.isNotBlank() }?.let { MovieHubText(it, color = UiColors.muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 4.dp), maxLines = 3) }
+                                episode.durationSeconds?.let { MovieHubText("${it / 60} min", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) }
+                                if (episode.versions.isEmpty()) {
+                                    MovieHubText("Aucune version vidéo publiée.", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                                } else episode.versions.forEach { version ->
+                                    val selectionKey = version.id
+                                    val downloadTitle = "${item?.title ?: "Contenu"} - Saison ${season.number} - Épisode ${episode.number}"
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Checkbox(
+                                            checked = selectedEpisodeVersions.containsKey(selectionKey),
+                                            onCheckedChange = { checked ->
+                                                if (checked) selectedEpisodeVersions[selectionKey] = version to downloadTitle
+                                                else selectedEpisodeVersions.remove(selectionKey)
+                                            },
+                                            colors = CheckboxDefaults.colors(checkedColor = UiColors.accent)
+                                        )
+                                        MovieHubText(version.label, color = UiColors.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                        TextButton(onClick = { onDownload(version, downloadTitle) }) {
+                                            Icon(Icons.Default.Download, null)
+                                            Spacer(Modifier.width(5.dp))
+                                            MovieHubText("Télécharger", color = UiColors.accent)
+                                        }
                                     }
                                 }
                             }
