@@ -27,6 +27,7 @@ export class UserDataService {
   private readonly ttl: number;
   private readonly now: () => Date;
   private readonly downloadLimiter: SlidingWindowLimiter;
+  private readonly guestDownloadLimiter: SlidingWindowLimiter;
 
   constructor(deps: { repo: UserDataRepo; catalog: CatalogRepo; read: CatalogReadService; signer: UrlSigner; downloadTtlSeconds?: number; downloadsPerHour?: number; now?: () => Date }) {
     this.repo = deps.repo;
@@ -36,6 +37,7 @@ export class UserDataService {
     this.ttl = deps.downloadTtlSeconds ?? 900;
     this.now = deps.now ?? (() => new Date());
     this.downloadLimiter = new SlidingWindowLimiter({ max: deps.downloadsPerHour ?? 60, windowMs: 3_600_000, now: () => this.now().getTime() });
+    this.guestDownloadLimiter = new SlidingWindowLimiter({ max: 30, windowMs: 3_600_000, now: () => this.now().getTime() });
   }
 
   private bump(contentId: string, field: StatField): Promise<void> {
@@ -178,6 +180,21 @@ export class UserDataService {
     if (ch.content.status !== 'PUBLISHED') throw new NotFoundError('Version introuvable');
     if (ch.episode && (ch.episode.status !== 'PUBLISHED' || ch.season?.status !== 'PUBLISHED')) throw new NotFoundError('Version introuvable');
     return ch;
+  }
+
+  /** Téléchargement public sans compte ; limitation par adresse IP et uniquement pour les versions publiées. */
+  async startGuestDownload(versionId: string, ip: string) {
+    const ch = await this.visibleChain(versionId);
+    this.guestDownloadLimiter.assert(ip || 'unknown');
+    const langs = [...ch.version.audioTracks].sort((a, b) => a.streamIndex - b.streamIndex).map((t) => t.languageCode).join('+');
+    const ext = /\.([a-z0-9]{1,5})$/i.exec(ch.objectKey)?.[1] ?? 'mkv';
+    const episode = ch.episode && ch.season ? ` S${String(ch.season.number).padStart(2, '0')}E${String(ch.episode.number).padStart(2, '0')}` : '';
+    const filename = `${safeName(ch.content.title)}${episode}${langs ? ` [${langs}]` : ''}.${ext}`;
+    await this.bump(ch.content.id, 'downloads');
+    return {
+      url: await this.signer.presignGet(ch.objectKey, this.ttl, { downloadName: filename }),
+      expiresInSeconds: this.ttl, sizeBytes: ch.version.sizeBytes, filename, allowLocalShare: ch.version.allowLocalShare,
+    };
   }
 
   /** Lien de téléchargement temporaire (R2 signé). Le fichier téléchargé reste ensuite sur l'appareil. */
