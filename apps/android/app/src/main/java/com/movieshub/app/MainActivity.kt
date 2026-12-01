@@ -1774,16 +1774,35 @@ private fun DownloadsScreen(
                     val posterUrl = info.progress.getString("posterUrl") ?: info.tagValue("posterUrl:")
                     Card(colors = CardDefaults.cardColors(containerColor = UiColors.panel), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            if (!posterUrl.isNullOrBlank()) {
-                                AsyncImage(posterUrl, title, Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(9.dp)), contentScale = ContentScale.Crop)
+                            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (!posterUrl.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = posterUrl,
+                                        contentDescription = title,
+                                        modifier = Modifier.width(88.dp).height(124.dp).clip(RoundedCornerShape(10.dp)),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                } else {
+                                    Box(Modifier.width(88.dp).height(124.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF202630)), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Movie, null, tint = UiColors.accent, modifier = Modifier.size(30.dp))
+                                    }
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    MovieHubText(title, color = UiColors.text, fontWeight = FontWeight.Bold, maxLines = 2)
+                                    MovieHubText(label, color = UiColors.muted, fontSize = 12.sp)
+                                    if (info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED || info.state == WorkInfo.State.BLOCKED) {
+                                        MovieHubText(if (info.state == WorkInfo.State.RUNNING) "Téléchargement en cours" else "En attente du réseau", color = UiColors.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                        MovieHubText("$percent %", color = UiColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
                             }
-                            MovieHubText(title, color = UiColors.text, fontWeight = FontWeight.Bold)
-                            MovieHubText(label, color = UiColors.muted, fontSize = 12.sp)
                             when (info.state) {
                                 WorkInfo.State.RUNNING, WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> {
-                                    LinearProgressIndicator(progress = { percent / 100f }, color = UiColors.accent, modifier = Modifier.fillMaxWidth())
-                                    MovieHubText(if (info.state == WorkInfo.State.RUNNING) "Téléchargement : $percent %" else "En attente du réseau…", color = UiColors.muted, fontSize = 11.sp)
-                                    TextButton(onClick = { WorkManager.getInstance(context).cancelWorkById(info.id) }) { MovieHubText("Mettre en pause", color = UiColors.accent) }
+                                    LinearProgressIndicator(progress = { percent / 100f }, color = UiColors.accent, trackColor = Color(0xFF303640), modifier = Modifier.fillMaxWidth())
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        MovieHubText(if (info.state == WorkInfo.State.RUNNING) "Progression" else "En attente du réseau…", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                                        TextButton(onClick = { WorkManager.getInstance(context).cancelWorkById(info.id) }) { Icon(Icons.Default.Pause, null, tint = UiColors.accent); Spacer(Modifier.width(4.dp)); MovieHubText("Pause", color = UiColors.accent) }
+                                    }
                                 }
                                 WorkInfo.State.SUCCEEDED -> {
                                     MovieHubText("Téléchargement terminé • enregistré en privé", color = UiColors.accent, fontSize = 12.sp)
