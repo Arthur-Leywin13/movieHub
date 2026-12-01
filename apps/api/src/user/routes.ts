@@ -101,6 +101,11 @@ export function registerUserRoutes(router: Router, deps: { users: UserDataServic
   });
 
   // ---- téléchargements ----
+  // Public : aucun compte ni jeton requis.
+  on('POST', '/public/versions/:id/download', async (req) => ({
+    status: 200,
+    body: await users.startGuestDownload(id(req), req.ip),
+  }));
   on('POST', '/versions/:id/download', async (req) => ({
     status: 200,
     body: await users.startDownload(await me(req), id(req), { appVersion: req.headers['x-app-version'] ?? null }),
