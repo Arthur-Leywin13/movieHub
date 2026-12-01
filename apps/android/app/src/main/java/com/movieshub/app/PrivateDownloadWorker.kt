@@ -18,8 +18,8 @@ import java.net.URL
 
 /**
  * Télécharge les vidéos dans filesDir : elles ne sont ni indexées par MediaStore,
- * ni visibles dans la galerie publique. Le .part et le downloadId sont conservés
- * pour reprendre un téléchargement mis en pause.
+ * ni visibles dans la galerie publique. Le fichier .part est conservé
+ * pour reprendre un téléchargement mis en pause, sans compte.
  */
 class PrivateDownloadWorker(
     appContext: Context,
@@ -33,18 +33,9 @@ class PrivateDownloadWorker(
     }
 
     private data class ApiResult(val code: Int, val body: String)
-    private data class DownloadLink(val id: String, val url: String, val filename: String, val sizeBytes: Long)
+    private data class DownloadLink(val url: String, val filename: String, val sizeBytes: Long)
 
-    private fun securePrefs() = androidx.security.crypto.EncryptedSharedPreferences.create(
-        applicationContext,
-        "moviehub_secure_session",
-        androidx.security.crypto.MasterKey.Builder(applicationContext)
-            .setKeyScheme(androidx.security.crypto.MasterKey.KeyScheme.AES256_GCM).build(),
-        androidx.security.crypto.EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        androidx.security.crypto.EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-    )
-
-    private fun api(method: String, path: String, token: String? = null, body: JSONObject? = null): ApiResult {
+    private fun api(method: String, path: String, body: JSONObject? = null): ApiResult {
         val base = BuildConfig.API_BASE_URL.trimEnd('/')
         val connection = (URL(base + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
@@ -55,7 +46,6 @@ class PrivateDownloadWorker(
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
-            token?.let { setRequestProperty("Authorization", "Bearer $it") }
         }
         return try {
             if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
@@ -67,45 +57,14 @@ class PrivateDownloadWorker(
         }
     }
 
-    private fun activeAccessToken(): String {
-        val prefs = securePrefs()
-        val refresh = prefs.getString("refresh_token", null) ?: error("Connecte-toi pour télécharger un film.")
-        var access = prefs.getString("access_token", null) ?: error("Session introuvable.")
-        val expiry = prefs.getLong("expires_at", 0L)
-        if (expiry <= System.currentTimeMillis() + 60_000L) {
-            val response = api("POST", "/auth/refresh", body = JSONObject().put("refreshToken", refresh))
-            if (response.code !in 200..299) error("Session expirée. Reconnecte-toi.")
-            val json = JSONObject(response.body)
-            access = json.getString("accessToken")
-            prefs.edit()
-                .putString("access_token", access)
-                .putString("refresh_token", json.getString("refreshToken"))
-                .putLong("expires_at", System.currentTimeMillis() + json.optLong("expiresIn", 900L) * 1000L)
-                .apply()
-        }
-        return access
-    }
-
-    private fun apiWithAuth(method: String, path: String, body: JSONObject? = null): JSONObject {
-        var token = activeAccessToken()
-        var response = api(method, path, token, body)
-        if (response.code == 401) {
-            val prefs = securePrefs()
-            val refresh = prefs.getString("refresh_token", null) ?: error("Session expirée.")
-            val renewed = api("POST", "/auth/refresh", body = JSONObject().put("refreshToken", refresh))
-            if (renewed.code !in 200..299) error("Session expirée. Reconnecte-toi.")
-            val json = JSONObject(renewed.body)
-            token = json.getString("accessToken")
-            prefs.edit().putString("access_token", token)
-                .putString("refresh_token", json.getString("refreshToken"))
-                .putLong("expires_at", System.currentTimeMillis() + json.optLong("expiresIn", 900L) * 1000L).apply()
-            response = api(method, path, token, body)
-        }
+    private fun publicDownloadLink(versionId: String): DownloadLink {
+        val response = api("POST", "/public/versions/$versionId/download")
         if (response.code !in 200..299) {
             val message = runCatching { JSONObject(response.body).optString("message") }.getOrNull()
             error(message?.takeIf { it.isNotBlank() } ?: "Erreur API HTTP ${response.code}")
         }
-        return if (response.body.isBlank()) JSONObject() else JSONObject(response.body)
+        val json = JSONObject(response.body)
+        return DownloadLink(json.getString("url"), json.getString("filename"), json.optLong("sizeBytes"))
     }
 
     private fun downloadDirectory(): File = File(applicationContext.filesDir, "downloads").apply { mkdirs() }
@@ -134,14 +93,6 @@ class PrivateDownloadWorker(
         return ForegroundInfo(NOTIFICATION_ID, notification)
     }
 
-    private fun finishOnServer(downloadId: String, status: String, reason: String? = null) {
-        runCatching {
-            apiWithAuth("POST", "/downloads/$downloadId/status", JSONObject()
-                .put("status", status)
-                .apply { if (reason != null) put("failureReason", reason.take(200)) })
-        }
-    }
-
     override suspend fun doWork(): Result {
         val versionId = inputData.getString("versionId") ?: return Result.failure()
         val title = inputData.getString("title") ?: "Film MovieHub"
@@ -149,7 +100,6 @@ class PrivateDownloadWorker(
         val dir = downloadDirectory()
         val partial = File(dir, "$versionId.part")
         val metadata = File(dir, "$versionId.json")
-        var downloadId: String? = null
 
         return try {
             setProgress(Data.Builder()
@@ -159,32 +109,8 @@ class PrivateDownloadWorker(
                 .putInt("progressPercent", 0)
                 .build())
             setForeground(notification(0))
-            activeAccessToken()
-            var link: DownloadLink? = null
-
-            if (metadata.exists()) {
-                val old = runCatching { JSONObject(metadata.readText()) }.getOrNull()
-                val oldId = old?.optString("downloadId")?.takeIf { it.isNotBlank() }
-                if (oldId != null) {
-                    val refreshed = runCatching { apiWithAuth("POST", "/downloads/$oldId/refresh-url") }.getOrNull()
-                    if (refreshed != null) {
-                        link = DownloadLink(oldId, refreshed.getString("url"), refreshed.getString("filename"), refreshed.optLong("sizeBytes"))
-                    }
-                }
-            }
-
-            if (link == null) {
-                val started = apiWithAuth("POST", "/versions/$versionId/download")
-                link = DownloadLink(
-                    started.getString("downloadId"),
-                    started.getString("url"),
-                    started.getString("filename"),
-                    started.optLong("sizeBytes")
-                )
-            }
-            val activeLink = link ?: error("Lien de téléchargement indisponible.")
-            downloadId = activeLink.id
-            metadata.writeText(JSONObject().put("downloadId", activeLink.id).put("filename", activeLink.filename).toString())
+            val activeLink = publicDownloadLink(versionId)
+            metadata.writeText(JSONObject().put("filename", activeLink.filename).toString())
 
             val safeName = activeLink.filename.substringAfterLast('/').substringAfterLast('\\').replace(Regex("[^A-Za-z0-9._ -]"), "_").take(150)
             val output = File(dir, safeName.ifBlank { "$versionId.video" })
@@ -197,8 +123,8 @@ class PrivateDownloadWorker(
             var code = connection.responseCode
             if (code == 401 || code == 403) {
                 connection.disconnect()
-                val refreshed = apiWithAuth("POST", "/downloads/${activeLink.id}/refresh-url")
-                connection = (URL(refreshed.getString("url")).openConnection() as HttpURLConnection).apply {
+                val refreshed = publicDownloadLink(versionId)
+                connection = (URL(refreshed.url).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 20_000
                     readTimeout = 60_000
                     if (offset > 0L) setRequestProperty("Range", "bytes=$offset-")
@@ -246,13 +172,11 @@ class PrivateDownloadWorker(
             if (activeLink.sizeBytes > 0 && partial.length() != activeLink.sizeBytes) error("Fichier incomplet : ${partial.length()} / ${activeLink.sizeBytes} octets.")
             if (output.exists()) output.delete()
             if (!partial.renameTo(output)) error("Impossible d’enregistrer le fichier dans l’espace privé.")
-            finishOnServer(activeLink.id, "COMPLETED")
             metadata.delete()
             Result.success(Data.Builder().putString("title", title).putString("versionLabel", label).putString("filePath", output.absolutePath).putLong("sizeBytes", output.length()).build())
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
-            downloadId?.let { finishOnServer(it, "FAILED", error.message ?: "Erreur inconnue") }
             metadata.delete()
             Result.failure(Data.Builder()
                 .putString("error", error.message ?: "Téléchargement impossible")
