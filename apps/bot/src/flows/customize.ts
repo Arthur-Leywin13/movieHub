@@ -118,7 +118,6 @@ export function customizeFlows(): Flow[] {
       }),
       numberStep({
         id: 'epNew', prompt: "Numéro du nouvel épisode ?", min: 1, max: 9999, suggest: nextNumber, when: (d) => d['episodeId'] === 'new',
-        validate: (n, d) => (d['episodes'].some((e: { number: number }) => e.number === n) ? `L'épisode ${n} existe déjà.` : null),
         apply: (d, v) => (d['newEpisodeNumber'] = v),
       }),
       ...versionSteps({ optionalFile: false }), publishChoice(),
