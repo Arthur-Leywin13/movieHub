@@ -1591,7 +1591,7 @@ private fun PlayerScreen(
     }
 }
 
-private fun enqueuePrivateDownload(context: Context, item: MediaItem?, version: VideoVersion, titleOverride: String? = null) {
+private fun enqueuePrivateDownload(context: Context, item: MediaItem?, version: VideoVersion, titleOverride: String? = null, posterUrl: String? = item?.poster) {
     val title = titleOverride ?: item?.title ?: "Film Movie X"
     val request = OneTimeWorkRequestBuilder<PrivateDownloadWorker>()
         .setInputData(
@@ -1599,9 +1599,11 @@ private fun enqueuePrivateDownload(context: Context, item: MediaItem?, version: 
                 .putString("versionId", version.id)
                 .putString("title", title)
                 .putString("versionLabel", version.label)
+                .putString("posterUrl", posterUrl)
                 .build()
         )
         .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+        .setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
         .addTag(PrivateDownloadWorker.TAG)
         .build()
     WorkManager.getInstance(context).enqueueUniqueWork(
