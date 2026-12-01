@@ -1615,6 +1615,8 @@ private fun PlayerScreen(
     }
 }
 
+private fun WorkInfo.tagValue(prefix: String): String? = tags.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)?.takeIf { it.isNotBlank() }
+
 private fun enqueuePrivateDownload(context: Context, item: MediaItem?, version: VideoVersion, titleOverride: String? = null, posterUrl: String? = item?.poster) {
     val title = titleOverride ?: item?.title ?: "Film Movie X"
     val request = OneTimeWorkRequestBuilder<PrivateDownloadWorker>()
@@ -1629,6 +1631,10 @@ private fun enqueuePrivateDownload(context: Context, item: MediaItem?, version: 
         .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
         .setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
         .addTag(PrivateDownloadWorker.TAG)
+        .addTag("versionId:${version.id}")
+        .addTag("title:$title")
+        .addTag("versionLabel:${version.label}")
+        .apply { if (!posterUrl.isNullOrBlank()) addTag("posterUrl:$posterUrl") }
         .build()
     WorkManager.getInstance(context).enqueueUniqueWork(
         "moviehub-download-${version.id}",
@@ -1716,10 +1722,10 @@ private fun DownloadsScreen(
                     }
                 }
                 items(workInfos, key = { it.id }) { info ->
-                    val title = info.outputData.getString("title") ?: info.progress.getString("title") ?: "Téléchargement Movie X"
-                    val label = info.outputData.getString("versionLabel") ?: info.progress.getString("versionLabel") ?: "Vidéo"
+                    val title = info.outputData.getString("title") ?: info.progress.getString("title") ?: info.tagValue("title:") ?: "Téléchargement Movie X"
+                    val label = info.outputData.getString("versionLabel") ?: info.progress.getString("versionLabel") ?: info.tagValue("versionLabel:") ?: "Vidéo"
                     val percent = info.progress.getInt("progressPercent", if (info.state == WorkInfo.State.SUCCEEDED) 100 else 0)
-                    val posterUrl = info.inputData.getString("posterUrl") ?: info.progress.getString("posterUrl")
+                    val posterUrl = info.progress.getString("posterUrl") ?: info.tagValue("posterUrl:")
                     Card(colors = CardDefaults.cardColors(containerColor = UiColors.panel), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             if (!posterUrl.isNullOrBlank()) {
@@ -1775,7 +1781,7 @@ private fun DownloadsScreen(
                                 }
                                 WorkInfo.State.CANCELLED -> {
                                     MovieHubText("En pause • fichier partiel conservé en privé", color = UiColors.muted, fontSize = 12.sp)
-                                    val versionId = info.inputData.getString("versionId") ?: info.progress.getString("versionId")
+                                    val versionId = info.progress.getString("versionId") ?: info.tagValue("versionId:")
                                     if (versionId != null) {
                                         TextButton(onClick = { enqueuePrivateDownload(context, null, VideoVersion(versionId, label, null, null), title, posterUrl) }) {
                                             MovieHubText("Reprendre", color = UiColors.accent)
@@ -1784,7 +1790,7 @@ private fun DownloadsScreen(
                                 }
                                 WorkInfo.State.FAILED -> {
                                     MovieHubText(info.outputData.getString("error") ?: "Échec du téléchargement", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                                    val versionId = info.inputData.getString("versionId") ?: info.progress.getString("versionId")
+                                    val versionId = info.progress.getString("versionId") ?: info.tagValue("versionId:")
                                     if (versionId != null) {
                                         TextButton(onClick = { enqueuePrivateDownload(context, null, VideoVersion(versionId, label, null, null), title, posterUrl) }) {
                                             MovieHubText("Réessayer", color = UiColors.accent)
