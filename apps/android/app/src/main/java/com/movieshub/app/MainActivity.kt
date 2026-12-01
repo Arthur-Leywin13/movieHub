@@ -1719,8 +1719,12 @@ private fun DownloadsScreen(
                     val title = info.outputData.getString("title") ?: info.progress.getString("title") ?: "Téléchargement Movie X"
                     val label = info.outputData.getString("versionLabel") ?: info.progress.getString("versionLabel") ?: "Vidéo"
                     val percent = info.progress.getInt("progressPercent", if (info.state == WorkInfo.State.SUCCEEDED) 100 else 0)
+                    val posterUrl = info.inputData.getString("posterUrl") ?: info.progress.getString("posterUrl")
                     Card(colors = CardDefaults.cardColors(containerColor = UiColors.panel), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            if (!posterUrl.isNullOrBlank()) {
+                                AsyncImage(posterUrl, title, Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(9.dp)), contentScale = ContentScale.Crop)
+                            }
                             MovieHubText(title, color = UiColors.text, fontWeight = FontWeight.Bold)
                             MovieHubText(label, color = UiColors.muted, fontSize = 12.sp)
                             when (info.state) {
@@ -1771,14 +1775,22 @@ private fun DownloadsScreen(
                                 }
                                 WorkInfo.State.CANCELLED -> {
                                     MovieHubText("En pause • fichier partiel conservé en privé", color = UiColors.muted, fontSize = 12.sp)
-                                    val versionId = info.progress.getString("versionId")
+                                    val versionId = info.inputData.getString("versionId") ?: info.progress.getString("versionId")
                                     if (versionId != null) {
-                                        TextButton(onClick = { enqueuePrivateDownload(context, null, VideoVersion(versionId, label, null, null), title) }) {
+                                        TextButton(onClick = { enqueuePrivateDownload(context, null, VideoVersion(versionId, label, null, null), title, posterUrl) }) {
                                             MovieHubText("Reprendre", color = UiColors.accent)
                                         }
                                     }
                                 }
-                                WorkInfo.State.FAILED -> MovieHubText(info.outputData.getString("error") ?: "Échec du téléchargement", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                                WorkInfo.State.FAILED -> {
+                                    MovieHubText(info.outputData.getString("error") ?: "Échec du téléchargement", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                                    val versionId = info.inputData.getString("versionId") ?: info.progress.getString("versionId")
+                                    if (versionId != null) {
+                                        TextButton(onClick = { enqueuePrivateDownload(context, null, VideoVersion(versionId, label, null, null), title, posterUrl) }) {
+                                            MovieHubText("Réessayer", color = UiColors.accent)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
