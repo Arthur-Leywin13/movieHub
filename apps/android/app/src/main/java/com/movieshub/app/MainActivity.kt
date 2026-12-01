@@ -1359,6 +1359,7 @@ private fun SearchScreen(query: String, onQuery: (String) -> Unit, onSelect: (Me
 @Composable
 private fun DetailScreen(item: MediaItem?, loading: Boolean, isFavorite: Boolean, onBack: () -> Unit, onDownload: (VideoVersion, String) -> Unit, onFavorite: () -> Unit) {
     var episodesBySeason by remember(item?.id) { mutableStateOf<Map<String, List<EpisodeItem>>>(emptyMap()) }
+    val selectedEpisodeVersions = remember(item?.id) { mutableStateMapOf<String, Pair<VideoVersion, String>>() }
     var episodesLoading by remember(item?.id) { mutableStateOf(false) }
     var episodesError by remember(item?.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(item?.id, item?.seasons) {
@@ -1461,17 +1462,40 @@ private fun DetailScreen(item: MediaItem?, loading: Boolean, isFavorite: Boolean
                             if (episode.versions.isEmpty()) {
                                 MovieHubText("Aucune version vidéo publiée.", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                             } else episode.versions.forEach { version ->
-                                OutlinedButton(
-                                    onClick = { onDownload(version, "${item?.title ?: "Contenu"} - S${season.number}E${episode.number}") },
-                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = UiColors.accent)
-                                ) {
-                                    Icon(Icons.Default.Download, null)
-                                    Spacer(Modifier.width(8.dp))
-                                    MovieHubText("Télécharger ${version.label}")
+                                val selectionKey = version.id
+                                val downloadTitle = "${item?.title ?: "Contenu"} - S${season.number}E${episode.number}"
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = selectedEpisodeVersions.containsKey(selectionKey),
+                                        onCheckedChange = { checked ->
+                                            if (checked) selectedEpisodeVersions[selectionKey] = version to downloadTitle
+                                            else selectedEpisodeVersions.remove(selectionKey)
+                                        },
+                                        colors = CheckboxDefaults.colors(checkedColor = UiColors.accent)
+                                    )
+                                    MovieHubText("Sélectionner ${version.label}", color = UiColors.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                    TextButton(onClick = { onDownload(version, downloadTitle) }) {
+                                        Icon(Icons.Default.Download, null)
+                                        Spacer(Modifier.width(5.dp))
+                                        MovieHubText("Télécharger", color = UiColors.accent)
+                                    }
                                 }
                             }
                         }
+                    }
+                }
+                if (selectedEpisodeVersions.isNotEmpty()) {
+                    Button(
+                        onClick = {
+                            selectedEpisodeVersions.values.toList().forEach { (version, title) -> onDownload(version, title) }
+                            selectedEpisodeVersions.clear()
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = UiColors.accent, contentColor = Color.Black)
+                    ) {
+                        Icon(Icons.Default.Download, null)
+                        Spacer(Modifier.width(8.dp))
+                        MovieHubText("Télécharger la sélection (${selectedEpisodeVersions.size})", fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(Modifier.height(18.dp))
