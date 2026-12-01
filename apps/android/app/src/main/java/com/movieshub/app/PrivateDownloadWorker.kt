@@ -93,6 +93,8 @@ class PrivateDownloadWorker(
         return ForegroundInfo(NOTIFICATION_ID, notification)
     }
 
+    override suspend fun getForegroundInfo(): ForegroundInfo = notification(0)
+
     override suspend fun doWork(): Result {
         val versionId = inputData.getString("versionId") ?: return Result.failure()
         val title = inputData.getString("title") ?: "Film MovieHub"
