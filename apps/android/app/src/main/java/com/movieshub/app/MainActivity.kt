@@ -655,8 +655,7 @@ private fun MoviesHubApp(incomingShareUri: Uri?, onIncomingShareConsumed: () -> 
                             isFavorite = selected?.id in favoriteIds,
                             onBack = { goBack() },
                             onDownload = { version, title ->
-                                if (session == null) navigate(Screen.AUTH)
-                                else enqueuePrivateDownload(context, selected, version, title)
+                                enqueuePrivateDownload(context, selected, version, title)
                             },
                             onFavorite = {
                                 val item = selected
