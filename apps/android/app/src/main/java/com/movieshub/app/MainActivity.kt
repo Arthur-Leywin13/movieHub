@@ -1682,7 +1682,7 @@ private fun enqueuePrivateDownload(context: Context, item: MediaItem?, version: 
         .build()
     WorkManager.getInstance(context).enqueueUniqueWork(
         "moviehub-download-${version.id}",
-        ExistingWorkPolicy.REPLACE,
+        ExistingWorkPolicy.KEEP,
         request
     )
 }
