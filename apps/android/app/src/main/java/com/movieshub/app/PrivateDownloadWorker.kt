@@ -15,6 +15,10 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.UnknownHostException
+import java.net.SocketTimeoutException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Télécharge les vidéos dans filesDir : elles ne sont ni indexées par MediaStore,
@@ -95,7 +99,7 @@ class PrivateDownloadWorker(
 
     override suspend fun getForegroundInfo(): ForegroundInfo = notification(0)
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val versionId = inputData.getString("versionId") ?: return Result.failure()
         val title = inputData.getString("title") ?: "Film MovieHub"
         val label = inputData.getString("versionLabel") ?: "Vidéo"
@@ -166,7 +170,8 @@ class PrivateDownloadWorker(
                                     .putLong("downloadedBytes", downloaded)
                                     .putLong("totalBytes", totalBytes)
                                     .build())
-                                if (percent % 5 == 0) setForeground(notification(percent))
+                                // Android 12+ runs expedited work as a JobScheduler job; do not start a foreground service here.
+                                if (Build.VERSION.SDK_INT < 31 && percent % 5 == 0) setForeground(notification(percent))
                                 lastPercent = percent
                             }
                         }
@@ -181,6 +186,12 @@ class PrivateDownloadWorker(
             Result.success(Data.Builder().putString("title", title).putString("versionLabel", label).putString("filePath", output.absolutePath).putString("posterUrl", inputData.getString("posterUrl")).putLong("sizeBytes", output.length()).build())
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (error: UnknownHostException) {
+            metadata.delete()
+            Result.retry()
+        } catch (error: SocketTimeoutException) {
+            metadata.delete()
+            Result.retry()
         } catch (error: Throwable) {
             metadata.delete()
             Result.failure(Data.Builder()
