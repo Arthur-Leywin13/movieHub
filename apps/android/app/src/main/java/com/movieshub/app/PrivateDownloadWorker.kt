@@ -100,14 +100,14 @@ class PrivateDownloadWorker(
     override suspend fun getForegroundInfo(): ForegroundInfo = notification(0)
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val versionId = inputData.getString("versionId") ?: return Result.failure()
+        val versionId = inputData.getString("versionId") ?: return@withContext Result.failure()
         val title = inputData.getString("title") ?: "Film MovieHub"
         val label = inputData.getString("versionLabel") ?: "Vidéo"
         val dir = downloadDirectory()
         val partial = File(dir, "$versionId.part")
         val metadata = File(dir, "$versionId.json")
 
-        return try {
+        try {
             setProgress(Data.Builder()
                 .putString("title", title)
                 .putString("versionLabel", label)
