@@ -106,9 +106,11 @@ class PrivateDownloadWorker(
                 .putString("title", title)
                 .putString("versionLabel", label)
                 .putString("versionId", versionId)
+                .putString("posterUrl", inputData.getString("posterUrl"))
                 .putInt("progressPercent", 0)
                 .build())
-            setForeground(notification(0))
+            // Android 12+ runs expedited work through JobScheduler; avoid starting WorkManager's foreground service from the background.
+            if (Build.VERSION.SDK_INT < 31) setForeground(notification(0))
             val activeLink = publicDownloadLink(versionId)
             metadata.writeText(JSONObject().put("filename", activeLink.filename).toString())
 
@@ -157,6 +159,7 @@ class PrivateDownloadWorker(
                                     .putString("title", title)
                                     .putString("versionLabel", label)
                                     .putString("versionId", versionId)
+                                    .putString("posterUrl", inputData.getString("posterUrl"))
                                     .putInt("progressPercent", percent)
                                     .putLong("downloadedBytes", downloaded)
                                     .putLong("totalBytes", totalBytes)
@@ -173,7 +176,7 @@ class PrivateDownloadWorker(
             if (output.exists()) output.delete()
             if (!partial.renameTo(output)) error("Impossible d’enregistrer le fichier dans l’espace privé.")
             metadata.delete()
-            Result.success(Data.Builder().putString("title", title).putString("versionLabel", label).putString("filePath", output.absolutePath).putLong("sizeBytes", output.length()).build())
+            Result.success(Data.Builder().putString("title", title).putString("versionLabel", label).putString("filePath", output.absolutePath).putString("posterUrl", inputData.getString("posterUrl")).putLong("sizeBytes", output.length()).build())
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
