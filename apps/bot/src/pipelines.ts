@@ -91,7 +91,7 @@ class Run {
       // Le détail admin contient le statut actuel du contenu et de ses enfants.
       // Ne pas envoyer PUBLISHED si la ressource est déjà publiée : l'API refuse
       // la transition PUBLISHED -> PUBLISHED.
-      const contentId = this.s.data['contentId'] as string | undefined;
+      const contentId = (this.s.progress['contentId'] ?? this.s.data['contentId']) as string | undefined;
       const pathParts = path.split('/').filter(Boolean);
       const targetId = pathParts.length >= 2 ? pathParts[pathParts.length - 2] : undefined;
       if (contentId && targetId) {
