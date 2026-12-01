@@ -1704,13 +1704,15 @@ private fun DownloadsScreen(
     val scope = rememberCoroutineScope()
     val workInfos by WorkManager.getInstance(context).getWorkInfosByTagLiveData(PrivateDownloadWorker.TAG).observeAsState(emptyList())
     var transferMode by remember { mutableStateOf<String?>(null) }
+    var localTransferMode by remember { mutableStateOf<String?>(null) }
+    var localTransferFile by remember { mutableStateOf<SharedVideo?>(null) }
     var showCloudTransfer by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Header("Téléchargements")
         MovieHubText("Ta bibliothèque hors connexion", color = UiColors.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 2.dp, vertical = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             listOf("Partager", "Recevoir").forEach { action ->
-                OutlinedButton(onClick = { transferMode = action }, modifier = Modifier.weight(1f), colors = ButtonDefaults.outlinedButtonColors(contentColor = UiColors.accent)) {
+                OutlinedButton(onClick = { if (action == "Recevoir") { localTransferMode = "Recevoir"; transferMode = null } else transferMode = action }, modifier = Modifier.weight(1f), colors = ButtonDefaults.outlinedButtonColors(contentColor = UiColors.accent)) {
                     Icon(if (action == "Partager") Icons.Default.Share else Icons.Default.Download, null)
                     Spacer(Modifier.width(6.dp)); MovieHubText(action)
                 }
@@ -1754,7 +1756,7 @@ private fun DownloadsScreen(
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = UiColors.accent)
                                 ) { Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(5.dp)); MovieHubText("Lire") }
                                 OutlinedButton(
-                                    onClick = { runCatching { sharePrivateVideo(context, video.file, video.title) }.onFailure { onTransferError(it.message ?: "Partage impossible.") } },
+                                    onClick = { localTransferFile = video; localTransferMode = "Partager" },
                                     modifier = Modifier.weight(1f),
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = UiColors.accent)
                                 ) { Icon(Icons.Default.Share, null); Spacer(Modifier.width(5.dp)); MovieHubText("Partager") }
@@ -1799,7 +1801,7 @@ private fun DownloadsScreen(
                                             MovieHubText("Lire hors connexion")
                                         }
                                         OutlinedButton(
-                                            onClick = { savedFile?.let { file -> runCatching { sharePrivateVideo(context, file, title) }.onFailure { onTransferError(it.message ?: "Partage impossible.") } } },
+                                            onClick = { savedFile?.let { file -> localTransferFile = SharedVideo(file, title); localTransferMode = "Partager" } },
                                             modifier = Modifier.weight(1f),
                                             colors = ButtonDefaults.outlinedButtonColors(contentColor = UiColors.accent)
                                         ) {
@@ -1852,15 +1854,20 @@ private fun DownloadsScreen(
                 Column(Modifier.padding(16.dp)) {
                     MovieHubText(if (transferMode == "Partager") "Envoyer un téléchargement" else "Recevoir un fichier", color = UiColors.text, fontWeight = FontWeight.Bold)
                     MovieHubText(
-                        if (transferMode == "Partager")
-                            "Utilise le bouton Partager d’une vidéo téléchargée. Android proposera Quick Share, Bluetooth ou les applications compatibles."
-                        else
-                            "Sur l’autre appareil, reçois la vidéo avec Quick Share, puis ouvre-la depuis les fichiers et choisis Movie X. Elle sera copiée dans l’espace privé de l’application.",
+                        "Choisis une vidéo dans ta bibliothèque puis appuie sur Partager pour afficher un QR code. Les deux téléphones doivent être sur le même réseau Wi-Fi.",
                         color = UiColors.muted, fontSize = 12.sp
                     )
                     TextButton(onClick = { transferMode = null }) { MovieHubText("Fermer", color = UiColors.accent) }
                 }
             }
+        }
+        if (localTransferMode != null) {
+            LocalTransferDialog(
+                mode = localTransferMode!!,
+                file = localTransferFile,
+                onReceived = { onCloudReceived() },
+                onDismiss = { localTransferMode = null; localTransferFile = null }
+            )
         }
         if (showCloudTransfer) {
             CloudTransferDialog(
