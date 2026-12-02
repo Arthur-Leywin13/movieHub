@@ -1450,7 +1450,7 @@ private fun DetailScreen(
 ) {
     var showDownloadPrompt by remember(item?.id) { mutableStateOf(false) }
     fun queueDownload(version: VideoVersion, title: String) {
-        queueDownload(version, title)
+        onDownload(version, title)
         showDownloadPrompt = true
     }
     var episodesBySeason by remember(item?.id) { mutableStateOf<Map<String, List<EpisodeItem>>>(emptyMap()) }
