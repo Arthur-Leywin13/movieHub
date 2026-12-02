@@ -1,6 +1,11 @@
 package com.movieshub.app
 
 import android.os.Bundle
+import android.app.Activity
+import android.content.pm.ActivityInfo
+import android.Manifest
+import android.util.Rational
+import android.content.ContextWrapper
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -8,6 +13,8 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
@@ -44,6 +51,7 @@ import androidx.media3.common.MediaItem as PlayerMediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.work.Constraints
+import androidx.work.BackoffPolicy
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -67,6 +75,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 private data class MoviePalette(
     val background: Color,
@@ -88,17 +97,41 @@ private object UiColors {
 
 class MainActivity : ComponentActivity() {
     private val incomingShareUri = mutableStateOf<Uri?>(null)
+    private val openDownloadsFromIntent = mutableStateOf(false)
+    var playerScreenVisible: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         incomingShareUri.value = extractIncomingVideo(intent)
-        setContent { MoviesHubApp(incomingShareUri.value) { incomingShareUri.value = null } }
+        openDownloadsFromIntent.value = intent?.getBooleanExtra("open_downloads", false) == true
+        setContent {
+            MoviesHubApp(
+                incomingShareUri.value,
+                openDownloadsFromIntent.value,
+                onIncomingShareConsumed = { incomingShareUri.value = null },
+                onOpenDownloadsConsumed = { openDownloadsFromIntent.value = false }
+            )
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         incomingShareUri.value = extractIncomingVideo(intent)
+        openDownloadsFromIntent.value = intent.getBooleanExtra("open_downloads", false)
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (android.os.Build.VERSION.SDK_INT >= 26 && playerScreenVisible) {
+            runCatching {
+                enterPictureInPictureMode(
+                    android.app.PictureInPictureParams.Builder()
+                        .setAspectRatio(Rational(16, 9))
+                        .build()
+                )
+            }
+        }
     }
 
     private fun extractIncomingVideo(source: Intent?): Uri? {
@@ -375,6 +408,11 @@ internal object MoviesHubApi {
         runCatching { parseItem(JSONObject(get("/contents/${java.net.URLEncoder.encode(slug, "UTF-8")}"))) }.getOrNull()
     }
 
+    suspend fun publicDownloadUrl(versionId: String): String = withContext(Dispatchers.IO) {
+        val encodedId = java.net.URLEncoder.encode(versionId, "UTF-8")
+        JSONObject(request("/public/versions/$encodedId/download", "POST")).getString("url")
+    }
+
     suspend fun seasonEpisodes(seasonId: String): List<EpisodeItem> = withContext(Dispatchers.IO) {
         val root = JSONObject(get("/seasons/${java.net.URLEncoder.encode(seasonId, "UTF-8")}/episodes"))
         val array = root.optJSONArray("episodes") ?: return@withContext emptyList()
@@ -478,8 +516,13 @@ internal object MoviesHubApi {
 }
 
 @Composable
-private fun MoviesHubApp(incomingShareUri: Uri?, onIncomingShareConsumed: () -> Unit) {
-    var screen by remember { mutableStateOf(Screen.HOME) }
+private fun MoviesHubApp(
+    incomingShareUri: Uri?,
+    openDownloadsFromIntent: Boolean,
+    onIncomingShareConsumed: () -> Unit,
+    onOpenDownloadsConsumed: () -> Unit
+) {
+    var screen by remember { mutableStateOf(if (openDownloadsFromIntent) Screen.DOWNLOADS else Screen.HOME) }
     val backStack = remember { mutableStateListOf<Screen>() }
     val navigate: (Screen) -> Unit = { destination ->
         if (destination != screen) { backStack.add(screen); screen = destination }
@@ -488,6 +531,18 @@ private fun MoviesHubApp(incomingShareUri: Uri?, onIncomingShareConsumed: () -> 
         screen = if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex) else Screen.HOME
     }
     val context = LocalContext.current
+    val downloadWorkInfos by WorkManager.getInstance(context)
+        .getWorkInfosByTagLiveData(PrivateDownloadWorker.TAG).observeAsState(emptyList())
+    val activeDownloadCount = downloadWorkInfos.count {
+        it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED
+    }
+    LaunchedEffect(openDownloadsFromIntent) {
+        if (openDownloadsFromIntent) {
+            backStack.clear()
+            screen = Screen.DOWNLOADS
+            onOpenDownloadsConsumed()
+        }
+    }
     var importedVideos by remember { mutableStateOf(listSharedVideos(context)) }
     var transferNotice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(incomingShareUri) {
@@ -522,6 +577,7 @@ private fun MoviesHubApp(incomingShareUri: Uri?, onIncomingShareConsumed: () -> 
     var selected by remember { mutableStateOf<MediaItem?>(null) }
     var offlinePlaybackPath by remember { mutableStateOf<String?>(null) }
     var offlinePlaybackTitle by remember { mutableStateOf<String?>(null) }
+    var streamingPlaybackUrl by remember { mutableStateOf<String?>(null) }
     var detailLoading by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf("Tous") }
@@ -577,7 +633,7 @@ private fun MoviesHubApp(incomingShareUri: Uri?, onIncomingShareConsumed: () -> 
                 containerColor = UiColors.background,
                 bottomBar = {
                     if (screen in listOf(Screen.HOME, Screen.CATEGORIES, Screen.DOWNLOADS, Screen.PROFILE)) {
-                        BottomNavigationBar(screen) { backStack.clear(); screen = it }
+                        BottomNavigationBar(screen, activeDownloadCount) { backStack.clear(); screen = it }
                     }
                 }
             ) { padding ->
@@ -657,6 +713,7 @@ private fun MoviesHubApp(incomingShareUri: Uri?, onIncomingShareConsumed: () -> 
                             onDownload = { version, title ->
                                 enqueuePrivateDownload(context, selected, version, title)
                             },
+                            onOpenDownloads = { backStack.clear(); screen = Screen.DOWNLOADS },
                             onFavorite = {
                                 val item = selected
                                 val current = session
@@ -678,6 +735,7 @@ private fun MoviesHubApp(incomingShareUri: Uri?, onIncomingShareConsumed: () -> 
                             item = selected,
                             offlineFilePath = offlinePlaybackPath,
                             offlineTitle = offlinePlaybackTitle,
+                            streamingUrl = streamingPlaybackUrl,
                             onBack = { goBack() }
                         )
                         Screen.DOWNLOADS -> DownloadsScreen(
@@ -691,9 +749,23 @@ private fun MoviesHubApp(incomingShareUri: Uri?, onIncomingShareConsumed: () -> 
                             onTransferError = { transferNotice = it },
                             onPlayOffline = { path, title ->
                                 offlinePlaybackPath = path
+                                streamingPlaybackUrl = null
                                 offlinePlaybackTitle = title
                                 selected = null
                                 navigate(Screen.PLAYER)
+                            },
+                            onPlayStreaming = { versionId, title ->
+                                scope.launch {
+                                    runCatching { MoviesHubApi.publicDownloadUrl(versionId) }
+                                        .onSuccess { url ->
+                                            offlinePlaybackPath = null
+                                            streamingPlaybackUrl = url
+                                            offlinePlaybackTitle = title
+                                            selected = null
+                                            navigate(Screen.PLAYER)
+                                        }
+                                        .onFailure { transferNotice = "Lecture impossible : ${it.message ?: "lien indisponible"}" }
+                                }
                             },
                             onDeleteImported = { video ->
                                 video.file.delete()
@@ -874,7 +946,7 @@ private fun SplashScreen() {
 }
 
 @Composable
-private fun BottomNavigationBar(screen: Screen, onNavigate: (Screen) -> Unit) {
+private fun BottomNavigationBar(screen: Screen, activeDownloadCount: Int, onNavigate: (Screen) -> Unit) {
     NavigationBar(containerColor = Color(0xFF090B0F), contentColor = UiColors.accent) {
         val entries = listOf(
             Triple(Screen.HOME, "Accueil", Icons.Default.Home),
@@ -886,7 +958,17 @@ private fun BottomNavigationBar(screen: Screen, onNavigate: (Screen) -> Unit) {
             NavigationBarItem(
                 selected = screen == destination || (destination == Screen.HOME && screen in listOf(Screen.SEARCH, Screen.DETAIL, Screen.PLAYER)),
                 onClick = { onNavigate(destination) },
-                icon = { Icon(icon, contentDescription = label) },
+                icon = {
+                    if (destination == Screen.DOWNLOADS && activeDownloadCount > 0) {
+                        BadgedBox(
+                            badge = {
+                                Badge(containerColor = Color(0xFFE53935), contentColor = Color.White) {
+                                    Text(if (activeDownloadCount > 99) "99+" else activeDownloadCount.toString(), fontSize = 9.sp)
+                                }
+                            }
+                        ) { Icon(icon, contentDescription = label) }
+                    } else Icon(icon, contentDescription = label)
+                },
                 label = { MovieHubText(label, fontSize = 10.sp) },
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = UiColors.accent, selectedTextColor = UiColors.accent,
@@ -1357,7 +1439,20 @@ private fun SearchScreen(query: String, onQuery: (String) -> Unit, onSelect: (Me
 }
 
 @Composable
-private fun DetailScreen(item: MediaItem?, loading: Boolean, isFavorite: Boolean, onBack: () -> Unit, onDownload: (VideoVersion, String) -> Unit, onFavorite: () -> Unit) {
+private fun DetailScreen(
+    item: MediaItem?,
+    loading: Boolean,
+    isFavorite: Boolean,
+    onBack: () -> Unit,
+    onDownload: (VideoVersion, String) -> Unit,
+    onOpenDownloads: () -> Unit,
+    onFavorite: () -> Unit
+) {
+    var showDownloadPrompt by remember(item?.id) { mutableStateOf(false) }
+    fun queueDownload(version: VideoVersion, title: String) {
+        queueDownload(version, title)
+        showDownloadPrompt = true
+    }
     var episodesBySeason by remember(item?.id) { mutableStateOf<Map<String, List<EpisodeItem>>>(emptyMap()) }
     val selectedEpisodeVersions = remember(item?.id) { mutableStateMapOf<String, Pair<VideoVersion, String>>() }
     var episodesLoading by remember(item?.id) { mutableStateOf(false) }
@@ -1581,6 +1676,22 @@ private fun DetailScreen(item: MediaItem?, loading: Boolean, isFavorite: Boolean
             Spacer(Modifier.height(22.dp))
         }
     }
+    if (showDownloadPrompt) {
+        AlertDialog(
+            onDismissRequest = { showDownloadPrompt = false },
+            title = { Text("Téléchargement ajouté") },
+            text = { Text("Tu veux ouvrir ta bibliothèque de téléchargements maintenant ?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDownloadPrompt = false
+                    onOpenDownloads()
+                }) { Text("Voir les téléchargements") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDownloadPrompt = false }) { Text("Plus tard") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -1588,46 +1699,60 @@ private fun PlayerScreen(
     item: MediaItem?,
     offlineFilePath: String?,
     offlineTitle: String?,
+    streamingUrl: String?,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
     val lifecycleOwner = LocalLifecycleOwner.current
     val file = remember(offlineFilePath) { offlineFilePath?.let(::File) }
     val playableFile = remember(file) { file?.takeIf { it.isFile && it.canRead() } }
     val prefs = remember(context) { context.getSharedPreferences("moviehub_offline_progress", Context.MODE_PRIVATE) }
     val key = remember(file) { file?.absolutePath?.hashCode()?.let { "position_$it" } }
     var resumeMs by remember(key) { mutableLongStateOf(key?.let { prefs.getLong(it, 0L) } ?: 0L) }
-    val videoUri = remember(playableFile) { playableFile?.toURI()?.toString() }
-    val error = when { offlineFilePath == null -> "Télécharge d’abord cette vidéo pour la regarder hors connexion."; playableFile == null -> "Fichier hors connexion introuvable."; else -> null }
+    val videoUri = remember(playableFile, streamingUrl) { streamingUrl ?: playableFile?.toURI()?.toString() }
+    val error = when {
+        videoUri != null -> null
+        offlineFilePath == null -> "Télécharge d’abord cette vidéo ou lance sa lecture pendant le téléchargement."
+        playableFile == null -> "Fichier hors connexion introuvable."
+        else -> null
+    }
+
+    DisposableEffect(activity) {
+        val previousOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        (activity as? MainActivity)?.playerScreenVisible = true
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        onDispose {
+            (activity as? MainActivity)?.playerScreenVisible = false
+            activity?.requestedOrientation = previousOrientation
+        }
+    }
+
     fun saveProgress(position: Long, duration: Long) {
         val progressKey = key ?: return
-        prefs.edit().putLong(progressKey, position.coerceAtLeast(0L)).putLong("${progressKey}_duration", duration.coerceAtLeast(0L)).apply()
+        prefs.edit()
+            .putLong(progressKey, position.coerceAtLeast(0L))
+            .putLong("${progressKey}_duration", duration.coerceAtLeast(0L))
+            .apply()
         resumeMs = position.coerceAtLeast(0L)
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = UiColors.text) }
-            MovieHubText(offlineTitle ?: item?.title ?: "Lecteur hors connexion", color = UiColors.text, fontWeight = FontWeight.Bold)
-        }
-        MovieHubText("Lecture hors connexion", color = UiColors.accent, fontWeight = FontWeight.SemiBold)
-        if (resumeMs > 5_000L) {
-            val minutes = resumeMs / 60_000L
-            val seconds = (resumeMs / 1_000L) % 60L
-            MovieHubText("Reprise locale à ${minutes}:${seconds.toString().padStart(2, '0')}", color = UiColors.accent, fontSize = 12.sp)
-        }
-        error?.let { MovieHubText(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (videoUri == null) {
-            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(Color(0xFF171D26)), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Default.DownloadForOffline, null, tint = UiColors.accent, modifier = Modifier.size(46.dp))
-                    MovieHubText("Vidéo non disponible hors connexion", color = UiColors.muted, fontSize = 12.sp)
-                }
+            Column(
+                Modifier.fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(Icons.Default.DownloadForOffline, null, tint = UiColors.accent, modifier = Modifier.size(48.dp))
+                MovieHubText(error ?: "Vidéo indisponible", color = Color.White)
+                TextButton(onClick = onBack) { Text("Retour", color = UiColors.accent) }
             }
         } else {
             val player = remember(videoUri) {
                 ExoPlayer.Builder(context).build().apply {
                     setMediaItem(PlayerMediaItem.fromUri(videoUri))
-                    if (resumeMs > 5_000L) seekTo(resumeMs)
+                    if (streamingUrl == null && resumeMs > 5_000L) seekTo(resumeMs)
                     prepare()
                     playWhenReady = true
                 }
@@ -1641,7 +1766,10 @@ private fun PlayerScreen(
             DisposableEffect(player, lifecycleOwner, key) {
                 val observer = LifecycleEventObserver { _, event ->
                     when (event) {
-                        Lifecycle.Event.ON_PAUSE -> { saveProgress(player.currentPosition, player.duration); player.pause() }
+                        Lifecycle.Event.ON_PAUSE -> {
+                            saveProgress(player.currentPosition, player.duration)
+                            if (activity?.isInPictureInPictureMode != true) player.pause()
+                        }
                         Lifecycle.Event.ON_RESUME -> if (player.playbackState != androidx.media3.common.Player.STATE_ENDED) player.play()
                         else -> Unit
                     }
@@ -1653,10 +1781,41 @@ private fun PlayerScreen(
                     player.release()
                 }
             }
-            AndroidView(factory = { viewContext -> PlayerView(viewContext).apply { this.player = player; useController = true } }, update = { it.player = player }, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)))
+            AndroidView(
+                factory = { viewContext ->
+                    PlayerView(viewContext).apply {
+                        this.player = player
+                        useController = true
+                        resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    }
+                },
+                update = { it.player = player },
+                modifier = Modifier.fillMaxSize()
+            )
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
+                    .clip(RoundedCornerShape(50)).background(Color(0x99090B0F))
+            ) {
+                Icon(Icons.Default.ArrowBack, "Retour", tint = Color.White)
+            }
+            if (streamingUrl != null) {
+                MovieHubText(
+                    "Lecture pendant le téléchargement",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(14.dp)
+                        .clip(RoundedCornerShape(8.dp)).background(Color(0x99090B0F)).padding(8.dp)
+                )
+            }
         }
-        MovieHubText("Cette vidéo est lue depuis le stockage privé de cet appareil. La position de lecture est enregistrée localement.", color = UiColors.muted, fontSize = 12.sp)
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 private data class SeriesDownloadEntry(
