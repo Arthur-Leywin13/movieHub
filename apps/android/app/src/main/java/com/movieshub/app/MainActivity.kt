@@ -3,6 +3,7 @@ package com.movieshub.app
 import android.os.Bundle
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.Manifest
 import android.util.Rational
 import android.content.ContextWrapper
