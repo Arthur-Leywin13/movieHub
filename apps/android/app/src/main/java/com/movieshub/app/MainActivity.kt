@@ -1719,6 +1719,18 @@ private fun PlayerScreen(
         else -> null
     }
 
+    val aspectModes = listOf("Meilleur ajustement", "Ajuster à l’écran", "Remplir", "Étirer", "16:9", "4:3", "Centrer", "Original")
+    var aspectMode by remember(videoUri) {
+        mutableStateOf(prefs.getString("player_aspect_mode", "Meilleur ajustement") ?: "Meilleur ajustement")
+    }
+    var speed by remember(videoUri) { mutableFloatStateOf(1f) }
+    var timerMinutes by remember(videoUri) { mutableIntStateOf(0) }
+    var locked by remember(videoUri) { mutableStateOf(false) }
+    var showAspectMenu by remember { mutableStateOf(false) }
+    var showSpeedMenu by remember { mutableStateOf(false) }
+    var showTimerMenu by remember { mutableStateOf(false) }
+    var playerView by remember(videoUri) { mutableStateOf<PlayerView?>(null) }
+
     DisposableEffect(activity) {
         val previousOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         (activity as? MainActivity)?.playerScreenVisible = true
@@ -1758,12 +1770,52 @@ private fun PlayerScreen(
                     playWhenReady = true
                 }
             }
+
             LaunchedEffect(player, key) {
                 while (true) {
                     delay(5_000)
                     saveProgress(player.currentPosition, player.duration)
                 }
             }
+
+            LaunchedEffect(player, timerMinutes) {
+                if (timerMinutes > 0) {
+                    delay(timerMinutes * 60_000L)
+                    player.pause()
+                    timerMinutes = 0
+                }
+            }
+
+            LaunchedEffect(playerView, aspectMode) {
+                val view = playerView ?: return@LaunchedEffect
+                val frame = view.findViewById<androidx.media3.ui.AspectRatioFrameLayout>(
+                    androidx.media3.ui.R.id.exo_content_frame
+                )
+                when (aspectMode) {
+                    "Remplir" -> {
+                        view.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        frame?.setAspectRatio(0f)
+                    }
+                    "Étirer" -> {
+                        view.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
+                        frame?.setAspectRatio(0f)
+                    }
+                    "16:9" -> {
+                        view.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        frame?.setAspectRatio(16f / 9f)
+                    }
+                    "4:3" -> {
+                        view.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        frame?.setAspectRatio(4f / 3f)
+                    }
+                    else -> {
+                        view.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        frame?.setAspectRatio(0f)
+                    }
+                }
+                prefs.edit().putString("player_aspect_mode", aspectMode).apply()
+            }
+
             DisposableEffect(player, lifecycleOwner, key) {
                 val observer = LifecycleEventObserver { _, event ->
                     when (event) {
@@ -1782,17 +1834,102 @@ private fun PlayerScreen(
                     player.release()
                 }
             }
+
             AndroidView(
                 factory = { viewContext ->
                     PlayerView(viewContext).apply {
+                        playerView = this
                         this.player = player
                         useController = true
+                        controllerAutoShow = true
                         resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                     }
                 },
-                update = { it.player = player },
+                update = {
+                    it.player = player
+                    playerView = it
+                },
                 modifier = Modifier.fillMaxSize()
             )
+
+            if (!locked) {
+                Row(
+                    Modifier.align(Alignment.TopEnd).padding(8.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xCC090B0F))
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box {
+                        TextButton(onClick = { showAspectMenu = true }) {
+                            Icon(Icons.Default.AspectRatio, null, tint = UiColors.accent)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Image", color = Color.White)
+                        }
+                        DropdownMenu(expanded = showAspectMenu, onDismissRequest = { showAspectMenu = false }) {
+                            aspectModes.forEach { mode ->
+                                DropdownMenuItem(
+                                    text = { Text(if (mode == aspectMode) "✓  $mode" else mode) },
+                                    onClick = { aspectMode = mode; showAspectMenu = false }
+                                )
+                            }
+                        }
+                    }
+                    Box {
+                        TextButton(onClick = { showSpeedMenu = true }) {
+                            Icon(Icons.Default.Speed, null, tint = UiColors.accent)
+                            Text("${speed}x", color = Color.White)
+                        }
+                        DropdownMenu(expanded = showSpeedMenu, onDismissRequest = { showSpeedMenu = false }) {
+                            listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f, 4f).forEach { value ->
+                                DropdownMenuItem(
+                                    text = { Text(if (value == speed) "✓  ${value}x" else "${value}x") },
+                                    onClick = {
+                                        speed = value
+                                        player.setPlaybackParameters(androidx.media3.common.PlaybackParameters(value))
+                                        showSpeedMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Box {
+                        TextButton(onClick = { showTimerMenu = true }) {
+                            Icon(Icons.Default.Timer, null, tint = UiColors.accent)
+                            Text(if (timerMinutes == 0) "Minuterie" else "$timerMinutes min", color = Color.White)
+                        }
+                        DropdownMenu(expanded = showTimerMenu, onDismissRequest = { showTimerMenu = false }) {
+                            listOf(0, 15, 30, 45, 60, 90).forEach { value ->
+                                DropdownMenuItem(
+                                    text = { Text(if (value == 0) "Désactivée" else "$value minutes") },
+                                    onClick = { timerMinutes = value; showTimerMenu = false }
+                                )
+                            }
+                        }
+                    }
+                    IconButton(onClick = {
+                        locked = true
+                        playerView?.hideController()
+                    }) {
+                        Icon(Icons.Default.LockOpen, "Verrouiller les commandes", tint = UiColors.accent)
+                    }
+                }
+            } else {
+                Box(
+                    Modifier.fillMaxSize().background(Color(0x22000000)).clickable { locked = false },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xCC090B0F)).padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Lock, null, tint = UiColors.accent)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Écran verrouillé • toucher pour déverrouiller", color = Color.White)
+                    }
+                }
+            }
+
             IconButton(
                 onClick = onBack,
                 modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
@@ -1805,14 +1942,13 @@ private fun PlayerScreen(
                     "Lecture pendant le téléchargement",
                     color = Color.White,
                     fontSize = 11.sp,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(14.dp)
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp)
                         .clip(RoundedCornerShape(8.dp)).background(Color(0x99090B0F)).padding(8.dp)
                 )
             }
         }
     }
 }
-
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
