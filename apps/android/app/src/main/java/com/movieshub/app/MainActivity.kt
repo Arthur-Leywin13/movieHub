@@ -1659,6 +1659,162 @@ private fun PlayerScreen(
     }
 }
 
+private data class SeriesDownloadEntry(
+    val info: WorkInfo,
+    val seriesTitle: String,
+    val seasonNumber: Int,
+    val episodeNumber: Int
+)
+
+private fun WorkInfo.downloadTitle(): String =
+    outputData.getString("title") ?: progress.getString("title") ?: tagValue("title:") ?: "Téléchargement Movie X"
+
+private fun WorkInfo.seriesDownloadEntry(): SeriesDownloadEntry? {
+    val match = Regex("^(.+?)\\s*-\\s*Saison\\s+(\\d+)\\s*-\\s*Épisode\\s+(\\d+)$", RegexOption.IGNORE_CASE)
+        .find(downloadTitle()) ?: return null
+    return SeriesDownloadEntry(
+        info = this,
+        seriesTitle = match.groupValues[1].trim(),
+        seasonNumber = match.groupValues[2].toIntOrNull() ?: return null,
+        episodeNumber = match.groupValues[3].toIntOrNull() ?: return null
+    )
+}
+
+@Composable
+private fun SeriesDownloadGroup(
+    seriesTitle: String,
+    seasonNumber: Int,
+    episodes: List<SeriesDownloadEntry>,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    context: Context,
+    onPlayOffline: (String, String) -> Unit,
+    onShareOffline: (File, String) -> Unit
+) {
+    val ordered = episodes.sortedBy { it.episodeNumber }
+    val completed = ordered.count { it.info.state == WorkInfo.State.SUCCEEDED }
+    val firstPoster = ordered.firstNotNullOfOrNull { entry ->
+        entry.info.progress.getString("posterUrl") ?: entry.info.tagValue("posterUrl:")
+    }
+    Card(
+        colors = CardDefaults.cardColors(containerColor = UiColors.panel),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onToggle),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (!firstPoster.isNullOrBlank()) {
+                    AsyncImage(
+                        model = firstPoster,
+                        contentDescription = "Affiche de $seriesTitle",
+                        modifier = Modifier.width(66.dp).height(92.dp).clip(RoundedCornerShape(8.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Box(
+                        Modifier.width(66.dp).height(92.dp).clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF202630)),
+                        contentAlignment = Alignment.Center
+                    ) { Icon(Icons.Default.Movie, null, tint = UiColors.accent, modifier = Modifier.size(28.dp)) }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    MovieHubText(seriesTitle, color = UiColors.text, fontWeight = FontWeight.Bold, maxLines = 2)
+                    MovieHubText("Saison $seasonNumber", color = UiColors.muted, fontSize = 12.sp)
+                    MovieHubText("$completed / ${ordered.size} épisode(s) téléchargé(s)", color = UiColors.accent, fontSize = 11.sp)
+                }
+                Icon(
+                    if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Réduire la saison" else "Afficher les épisodes",
+                    tint = UiColors.accent
+                )
+            }
+            if (expanded) {
+                HorizontalDivider(color = Color(0xFF303640), modifier = Modifier.padding(vertical = 10.dp))
+                ordered.forEach { entry ->
+                    val info = entry.info
+                    val title = info.downloadTitle()
+                    val label = info.outputData.getString("versionLabel")
+                        ?: info.progress.getString("versionLabel")
+                        ?: info.tagValue("versionLabel:") ?: "Vidéo"
+                    val posterUrl = info.progress.getString("posterUrl") ?: info.tagValue("posterUrl:")
+                    val percent = info.progress.getInt(
+                        "progressPercent",
+                        if (info.state == WorkInfo.State.SUCCEEDED) 100 else 0
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            Modifier.size(42.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF202630)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            MovieHubText(
+                                "E${entry.episodeNumber.toString().padStart(2, '0')}",
+                                color = UiColors.accent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            MovieHubText("Épisode ${entry.episodeNumber}", color = UiColors.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            MovieHubText(label, color = UiColors.muted, fontSize = 10.sp)
+                            when (info.state) {
+                                WorkInfo.State.RUNNING -> {
+                                    MovieHubText("Téléchargement • $percent %", color = UiColors.accent, fontSize = 10.sp)
+                                    LinearProgressIndicator(progress = { percent / 100f }, color = UiColors.accent, trackColor = Color(0xFF303640), modifier = Modifier.fillMaxWidth())
+                                }
+                                WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED ->
+                                    MovieHubText("En attente du réseau", color = UiColors.muted, fontSize = 10.sp)
+                                WorkInfo.State.SUCCEEDED ->
+                                    MovieHubText("✓ Disponible hors connexion", color = UiColors.accent, fontSize = 10.sp)
+                                WorkInfo.State.CANCELLED ->
+                                    MovieHubText("En pause", color = UiColors.muted, fontSize = 10.sp)
+                                WorkInfo.State.FAILED ->
+                                    MovieHubText("Échec du téléchargement", color = MaterialTheme.colorScheme.error, fontSize = 10.sp)
+                            }
+                        }
+                        when (info.state) {
+                            WorkInfo.State.RUNNING, WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED ->
+                                IconButton(onClick = { WorkManager.getInstance(context).cancelWorkById(info.id) }) {
+                                    Icon(Icons.Default.Pause, "Pause", tint = UiColors.accent)
+                                }
+                            WorkInfo.State.SUCCEEDED -> {
+                                val savedFile = info.outputData.getString("filePath")?.let(::File)
+                                IconButton(
+                                    onClick = { if (savedFile?.isFile == true) onPlayOffline(savedFile.absolutePath, title) },
+                                    enabled = savedFile?.isFile == true
+                                ) { Icon(Icons.Default.PlayArrow, "Lire hors connexion", tint = UiColors.accent) }
+                                IconButton(
+                                    onClick = { savedFile?.let { onShareOffline(it, title) } },
+                                    enabled = savedFile?.isFile == true
+                                ) { Icon(Icons.Default.Share, "Partager", tint = UiColors.accent) }
+                                IconButton(onClick = {
+                                    savedFile?.delete()
+                                    WorkManager.getInstance(context).pruneWork()
+                                }) { Icon(Icons.Default.DeleteOutline, "Supprimer", tint = MaterialTheme.colorScheme.error) }
+                            }
+                            WorkInfo.State.CANCELLED, WorkInfo.State.FAILED -> {
+                                val versionId = info.progress.getString("versionId") ?: info.tagValue("versionId:")
+                                if (versionId != null) {
+                                    IconButton(onClick = {
+                                        enqueuePrivateDownload(context, null, VideoVersion(versionId, label, null, null), title, posterUrl)
+                                    }) { Icon(Icons.Default.Refresh, "Reprendre", tint = UiColors.accent) }
+                                }
+                            }
+                        }
+                    }
+                    if (entry != ordered.last()) HorizontalDivider(color = Color(0xFF252B34))
+                }
+            }
+        }
+    }
+}
+
 private fun WorkInfo.tagValue(prefix: String): String? = tags.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)?.takeIf { it.isNotBlank() }
 
 private fun enqueuePrivateDownload(context: Context, item: MediaItem?, version: VideoVersion, titleOverride: String? = null, posterUrl: String? = item?.poster) {
@@ -1707,6 +1863,12 @@ private fun DownloadsScreen(
     var localTransferMode by remember { mutableStateOf<String?>(null) }
     var localTransferFile by remember { mutableStateOf<SharedVideo?>(null) }
     var showCloudTransfer by remember { mutableStateOf(false) }
+    var expandedSeries by remember { mutableStateOf(setOf<String>()) }
+    val seriesEntries = workInfos.mapNotNull { it.seriesDownloadEntry() }
+    val seriesGroups = seriesEntries.groupBy { "${it.seriesTitle.lowercase()}::${it.seasonNumber}" }
+        .toSortedMap()
+    val seriesWorkIds = seriesEntries.map { it.info.id }.toSet()
+    val standaloneWorkInfos = workInfos.filterNot { it.id in seriesWorkIds }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Header("Téléchargements")
         MovieHubText("Ta bibliothèque hors connexion", color = UiColors.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 2.dp, vertical = 6.dp))
@@ -1744,6 +1906,27 @@ private fun DownloadsScreen(
             }
         } else {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                seriesGroups.values.forEach { episodes ->
+                    val first = episodes.first()
+                    val groupKey = "${first.seriesTitle.lowercase()}::${first.seasonNumber}"
+                    item(key = "series-$groupKey") {
+                        SeriesDownloadGroup(
+                            seriesTitle = first.seriesTitle,
+                            seasonNumber = first.seasonNumber,
+                            episodes = episodes,
+                            expanded = groupKey in expandedSeries,
+                            onToggle = {
+                                expandedSeries = if (groupKey in expandedSeries) expandedSeries - groupKey else expandedSeries + groupKey
+                            },
+                            context = context,
+                            onPlayOffline = onPlayOffline,
+                            onShareOffline = { file, title ->
+                                localTransferFile = SharedVideo(file, title)
+                                localTransferMode = "Partager"
+                            }
+                        )
+                    }
+                }
                 items(importedVideos, key = { "shared-${it.file.absolutePath}" }) { video ->
                     Card(colors = CardDefaults.cardColors(containerColor = UiColors.panel), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -1767,7 +1950,7 @@ private fun DownloadsScreen(
                         }
                     }
                 }
-                items(workInfos, key = { it.id }) { info ->
+                items(standaloneWorkInfos, key = { it.id }) { info ->
                     val title = info.outputData.getString("title") ?: info.progress.getString("title") ?: info.tagValue("title:") ?: "Téléchargement Movie X"
                     val label = info.outputData.getString("versionLabel") ?: info.progress.getString("versionLabel") ?: info.tagValue("versionLabel:") ?: "Vidéo"
                     val percent = info.progress.getInt("progressPercent", if (info.state == WorkInfo.State.SUCCEEDED) 100 else 0)
