@@ -2050,12 +2050,21 @@ private fun SeriesDownloadGroup(
                             Modifier.size(42.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF202630)),
                             contentAlignment = Alignment.Center
                         ) {
-                            MovieHubText(
-                                "E${entry.episodeNumber.toString().padStart(2, '0')}",
-                                color = UiColors.accent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            if (!posterUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = posterUrl,
+                                    contentDescription = "Couverture de l’épisode ${entry.episodeNumber}",
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                MovieHubText(
+                                    "E${entry.episodeNumber.toString().padStart(2, '0')}",
+                                    color = UiColors.accent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             MovieHubText("Épisode ${entry.episodeNumber}", color = UiColors.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
