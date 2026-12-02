@@ -40,6 +40,7 @@ class PrivateDownloadWorker(
     }
 
     private val notificationId = 4107 + (id.hashCode() and 0x7fffffff) % 100000
+    private val completionNotificationId = notificationId + 100000
 
     private data class ApiResult(val code: Int, val body: String)
     private data class DownloadLink(val url: String, val filename: String, val sizeBytes: Long)
@@ -85,7 +86,7 @@ class PrivateDownloadWorker(
         }
         return PendingIntent.getActivity(
             applicationContext,
-            notificationId,
+            completionNotificationId,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -133,7 +134,7 @@ class PrivateDownloadWorker(
             .setOngoing(false)
             .setContentIntent(downloadsIntent())
             .build()
-        runCatching { manager.notify(notificationId, notification) }
+        runCatching { manager.notify(completionNotificationId, notification) }
     }
 
     override suspend fun getForegroundInfo(): ForegroundInfo = notification(0)
