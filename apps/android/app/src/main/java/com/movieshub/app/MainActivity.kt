@@ -1724,7 +1724,6 @@ private fun DetailScreen(
 }
 
 @Composable
-@Composable
 private fun BulkEpisodeDownloadScreen(
     selection: BulkDownloadSelection,
     onBack: () -> Unit,
