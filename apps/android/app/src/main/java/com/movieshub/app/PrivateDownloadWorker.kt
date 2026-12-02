@@ -3,6 +3,9 @@ package com.movieshub.app
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
+import android.app.PendingIntent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
@@ -13,6 +16,7 @@ import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.UnknownHostException
@@ -33,8 +37,9 @@ class PrivateDownloadWorker(
     companion object {
         const val TAG = "moviehub-downloads"
         private const val CHANNEL_ID = "moviehub_downloads"
-        private const val NOTIFICATION_ID = 4107
     }
+
+    private val notificationId = 4107 + (id.hashCode() and 0x7fffffff) % 100000
 
     private data class ApiResult(val code: Int, val body: String)
     private data class DownloadLink(val url: String, val filename: String, val sizeBytes: Long)
@@ -73,6 +78,19 @@ class PrivateDownloadWorker(
 
     private fun downloadDirectory(): File = File(applicationContext.filesDir, "downloads").apply { mkdirs() }
 
+    private fun downloadsIntent(): PendingIntent {
+        val intent = Intent(applicationContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("open_downloads", true)
+        }
+        return PendingIntent.getActivity(
+            applicationContext,
+            notificationId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
     private fun notification(percent: Int): ForegroundInfo {
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val language = applicationContext.getSharedPreferences("moviehub_preferences", Context.MODE_PRIVATE)
@@ -93,8 +111,29 @@ class PrivateDownloadWorker(
             .setContentText(translateMovieHubText("Téléchargement : $percent %", language))
             .setProgress(100, percent, false)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(downloadsIntent())
             .build()
-        return ForegroundInfo(NOTIFICATION_ID, notification)
+        return if (Build.VERSION.SDK_INT >= 29) {
+            ForegroundInfo(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            ForegroundInfo(notificationId, notification)
+        }
+    }
+
+    private fun postCompletionNotification(title: String) {
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val language = applicationContext.getSharedPreferences("moviehub_preferences", Context.MODE_PRIVATE)
+            .getString("language", "fr") ?: "fr"
+        val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle(translateMovieHubText("Téléchargement terminé", language))
+            .setContentText(title)
+            .setAutoCancel(true)
+            .setOngoing(false)
+            .setContentIntent(downloadsIntent())
+            .build()
+        runCatching { manager.notify(notificationId, notification) }
     }
 
     override suspend fun getForegroundInfo(): ForegroundInfo = notification(0)
@@ -115,8 +154,8 @@ class PrivateDownloadWorker(
                 .putString("posterUrl", inputData.getString("posterUrl"))
                 .putInt("progressPercent", 0)
                 .build())
-            // Android 12+ runs expedited work through JobScheduler; avoid starting WorkManager's foreground service from the background.
-            if (Build.VERSION.SDK_INT < 31) setForeground(notification(0))
+            // Foreground WorkManager keeps the download alive when the app leaves the screen.
+            setForeground(notification(0))
             val activeLink = publicDownloadLink(versionId)
             metadata.writeText(JSONObject().put("filename", activeLink.filename).toString())
 
@@ -170,8 +209,7 @@ class PrivateDownloadWorker(
                                     .putLong("downloadedBytes", downloaded)
                                     .putLong("totalBytes", totalBytes)
                                     .build())
-                                // Android 12+ runs expedited work as a JobScheduler job; do not start a foreground service here.
-                                if (Build.VERSION.SDK_INT < 31 && percent % 5 == 0) setForeground(notification(percent))
+                                if (percent % 5 == 0) setForeground(notification(percent))
                                 lastPercent = percent
                             }
                         }
@@ -183,13 +221,12 @@ class PrivateDownloadWorker(
             if (output.exists()) output.delete()
             if (!partial.renameTo(output)) error("Impossible d’enregistrer le fichier dans l’espace privé.")
             metadata.delete()
+            postCompletionNotification(title)
             Result.success(Data.Builder().putString("title", title).putString("versionLabel", label).putString("filePath", output.absolutePath).putString("posterUrl", inputData.getString("posterUrl")).putLong("sizeBytes", output.length()).build())
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: UnknownHostException) {
-            metadata.delete()
-            Result.retry()
-        } catch (error: SocketTimeoutException) {
+        } catch (error: IOException) {
+            // Keep the .part file: WorkManager retries when connectivity is restored.
             metadata.delete()
             Result.retry()
         } catch (error: Throwable) {
