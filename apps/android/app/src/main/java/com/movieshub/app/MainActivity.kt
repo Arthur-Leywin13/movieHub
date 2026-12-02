@@ -1848,6 +1848,7 @@ private fun SeriesDownloadGroup(
     onToggle: () -> Unit,
     context: Context,
     onPlayOffline: (String, String) -> Unit,
+    onPlayStreaming: (String, String) -> Unit,
     onShareOffline: (File, String) -> Unit
 ) {
     val ordered = episodes.sortedBy { it.episodeNumber }
@@ -1938,10 +1939,19 @@ private fun SeriesDownloadGroup(
                             }
                         }
                         when (info.state) {
-                            WorkInfo.State.RUNNING, WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED ->
-                                IconButton(onClick = { WorkManager.getInstance(context).cancelWorkById(info.id) }) {
-                                    Icon(Icons.Default.Pause, "Pause", tint = UiColors.accent)
+                            WorkInfo.State.RUNNING, WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> {
+                                val versionId = info.progress.getString("versionId") ?: info.tagValue("versionId:")
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (info.state == WorkInfo.State.RUNNING && versionId != null) {
+                                        IconButton(onClick = { onPlayStreaming(versionId, title) }) {
+                                            Icon(Icons.Default.PlayArrow, "Regarder maintenant", tint = UiColors.accent)
+                                        }
+                                    }
+                                    IconButton(onClick = { WorkManager.getInstance(context).cancelWorkById(info.id) }) {
+                                        Icon(Icons.Default.Pause, "Pause", tint = UiColors.accent)
+                                    }
                                 }
+                            }
                             WorkInfo.State.SUCCEEDED -> {
                                 val savedFile = info.outputData.getString("filePath")?.let(::File)
                                 IconButton(
@@ -1978,7 +1988,15 @@ private fun WorkInfo.tagValue(prefix: String): String? = tags.firstOrNull { it.s
 
 private fun enqueuePrivateDownload(context: Context, item: MediaItem?, version: VideoVersion, titleOverride: String? = null, posterUrl: String? = item?.poster) {
     val title = titleOverride ?: item?.title ?: "Film Movie X"
+    val activity = context.findActivity()
+    if (android.os.Build.VERSION.SDK_INT >= 33 &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+        activity != null
+    ) {
+        ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4108)
+    }
     val request = OneTimeWorkRequestBuilder<PrivateDownloadWorker>()
+        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
         .setInputData(
             Data.Builder()
                 .putString("versionId", version.id)
@@ -2013,6 +2031,7 @@ private fun DownloadsScreen(
     onNoticeConsumed: () -> Unit,
     onTransferError: (String) -> Unit,
     onPlayOffline: (String, String) -> Unit,
+    onPlayStreaming: (String, String) -> Unit,
     onDeleteImported: (SharedVideo) -> Unit
 ) {
     val context = LocalContext.current
@@ -2079,6 +2098,7 @@ private fun DownloadsScreen(
                             },
                             context = context,
                             onPlayOffline = onPlayOffline,
+                            onPlayStreaming = onPlayStreaming,
                             onShareOffline = { file, title ->
                                 localTransferFile = SharedVideo(file, title)
                                 localTransferMode = "Partager"
@@ -2143,6 +2163,13 @@ private fun DownloadsScreen(
                                     LinearProgressIndicator(progress = { percent / 100f }, color = UiColors.accent, trackColor = Color(0xFF303640), modifier = Modifier.fillMaxWidth())
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                         MovieHubText(if (info.state == WorkInfo.State.RUNNING) "Progression" else "En attente du réseau…", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                                        val versionId = info.progress.getString("versionId") ?: info.tagValue("versionId:")
+                                        if (info.state == WorkInfo.State.RUNNING && versionId != null) {
+                                            TextButton(onClick = { onPlayStreaming(versionId, title) }) {
+                                                Icon(Icons.Default.PlayArrow, null, tint = UiColors.accent)
+                                                MovieHubText("Regarder", color = UiColors.accent)
+                                            }
+                                        }
                                         TextButton(onClick = { WorkManager.getInstance(context).cancelWorkById(info.id) }) { Icon(Icons.Default.Pause, null, tint = UiColors.accent); Spacer(Modifier.width(4.dp)); MovieHubText("Pause", color = UiColors.accent) }
                                     }
                                 }
