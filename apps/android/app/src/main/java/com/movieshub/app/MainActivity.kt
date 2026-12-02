@@ -150,7 +150,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, CATEGORIES, SEARCH, DETAIL, PLAYER, DOWNLOADS, PROFILE, SETTINGS, AUTH, FAVORITES, HISTORY }
+private enum class Screen { HOME, CATEGORIES, SEARCH, DETAIL, BULK_DOWNLOAD, PLAYER, DOWNLOADS, PROFILE, SETTINGS, AUTH, FAVORITES, HISTORY }
 
 data class SessionUser(val id: String, val email: String, val displayName: String)
 data class AuthSessionData(val user: SessionUser, val accessToken: String, val refreshToken: String, val expiresAtMillis: Long)
@@ -209,7 +209,13 @@ internal data class VideoVersion(
 internal data class SeasonItem(val id: String, val number: Int, val title: String?, val episodeCount: Int)
 internal data class EpisodeItem(
     val id: String, val number: Int, val title: String?, val description: String?,
-    val durationSeconds: Int?, val versions: List<VideoVersion>
+    val durationSeconds: Int?, val versions: List<VideoVersion>, val poster: String? = null
+)
+
+private data class BulkDownloadSelection(
+    val content: MediaItem,
+    val season: SeasonItem,
+    val episodes: List<EpisodeItem>
 )
 
 internal data class MediaItem(
@@ -436,7 +442,11 @@ internal object MoviesHubApi {
                     id = episode.optString("id"), number = episode.optInt("number"),
                     title = episode.optString("title").takeIf { it.isNotBlank() && it != "null" },
                     description = episode.optString("description").takeIf { it.isNotBlank() && it != "null" },
-                    durationSeconds = episode.optInt("durationSeconds").takeIf { it > 0 }, versions = versions
+                    durationSeconds = episode.optInt("durationSeconds").takeIf { it > 0 },
+                    versions = versions,
+                    poster = episode.optString("posterUrl").takeIf { it.isNotBlank() && it != "null" }
+                        ?: episode.optString("poster").takeIf { it.isNotBlank() && it != "null" }
+                        ?: episode.optString("thumbnailUrl").takeIf { it.isNotBlank() && it != "null" }
                 ))
             }
         }.sortedBy { it.number }
@@ -576,6 +586,7 @@ private fun MoviesHubApp(
     var splash by remember { mutableStateOf(true) }
     BackHandler(enabled = !splash && screen != Screen.HOME) { goBack() }
     var selected by remember { mutableStateOf<MediaItem?>(null) }
+    var bulkDownloadSelection by remember { mutableStateOf<BulkDownloadSelection?>(null) }
     var offlinePlaybackPath by remember { mutableStateOf<String?>(null) }
     var offlinePlaybackTitle by remember { mutableStateOf<String?>(null) }
     var streamingPlaybackUrl by remember { mutableStateOf<String?>(null) }
@@ -714,6 +725,10 @@ private fun MoviesHubApp(
                             onDownload = { version, title ->
                                 enqueuePrivateDownload(context, selected, version, title)
                             },
+                            onBulkDownload = { content, season, episodes ->
+                                bulkDownloadSelection = BulkDownloadSelection(content, season, episodes)
+                                navigate(Screen.BULK_DOWNLOAD)
+                            },
                             onOpenDownloads = { backStack.clear(); screen = Screen.DOWNLOADS },
                             onFavorite = {
                                 val item = selected
@@ -732,6 +747,21 @@ private fun MoviesHubApp(
                                 }
                             }
                         )
+                        Screen.BULK_DOWNLOAD -> {
+                            val selection = bulkDownloadSelection
+                            if (selection != null) {
+                                BulkEpisodeDownloadScreen(
+                                    selection = selection,
+                                    onBack = { goBack() },
+                                    onDownload = { episode, version ->
+                                        val title = "${selection.content.title} - Saison ${selection.season.number} - Épisode ${episode.number}"
+                                        enqueuePrivateDownload(context, selection.content, version, title, episode.poster ?: selection.content.poster)
+                                    }
+                                )
+                            } else {
+                                EmptyMessage("Aucune saison sélectionnée.")
+                            }
+                        }
                         Screen.PLAYER -> PlayerScreen(
                             item = selected,
                             offlineFilePath = offlinePlaybackPath,
@@ -1446,6 +1476,7 @@ private fun DetailScreen(
     isFavorite: Boolean,
     onBack: () -> Unit,
     onDownload: (VideoVersion, String) -> Unit,
+    onBulkDownload: (MediaItem, SeasonItem, List<EpisodeItem>) -> Unit,
     onOpenDownloads: () -> Unit,
     onFavorite: () -> Unit
 ) {
@@ -1550,11 +1581,7 @@ private fun DetailScreen(
                         }
                         Button(
                             onClick = {
-                                seasonEpisodes.forEach { episode ->
-                                    episode.versions.firstOrNull()?.let { version ->
-                                        onDownload(version, "${item?.title ?: "Contenu"} - Saison ${season.number} - Épisode ${episode.number}")
-                                    }
-                                }
+                                item?.let { content -> onBulkDownload(content, season, seasonEpisodes) }
                             },
                             enabled = seasonEpisodes.any { it.versions.isNotEmpty() },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
@@ -1574,10 +1601,11 @@ private fun DetailScreen(
                                 .background(UiColors.panel).padding(10.dp),
                             verticalAlignment = Alignment.Top
                         ) {
-                            if (!item?.poster.isNullOrBlank()) {
+                            val episodePoster = episode.poster ?: item?.poster
+                            if (!episodePoster.isNullOrBlank()) {
                                 AsyncImage(
-                                    model = item?.poster,
-                                    contentDescription = "Couverture ${item?.title}",
+                                    model = episodePoster,
+                                    contentDescription = "Couverture épisode ${episode.number}",
                                     modifier = Modifier.width(76.dp).height(108.dp).clip(RoundedCornerShape(8.dp)),
                                     contentScale = ContentScale.Crop
                                 )
@@ -1692,6 +1720,87 @@ private fun DetailScreen(
                 TextButton(onClick = { showDownloadPrompt = false }) { Text("Plus tard") }
             }
         )
+    }
+}
+
+@Composable
+private fun BulkEpisodeDownloadScreen(
+    selection: BulkDownloadSelection,
+    onBack: () -> Unit,
+    onDownload: (EpisodeItem, VideoVersion) -> Unit
+) {
+    val available = selection.episodes.filter { it.versions.isNotEmpty() }.sortedBy { it.number }
+    var selectedIds by remember(selection.season.id) { mutableStateOf(available.map { it.id }.toSet()) }
+    val selectedCount = available.count { it.id in selectedIds }
+
+    Column(Modifier.fillMaxSize().background(UiColors.background).padding(horizontal = 16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Retour", tint = UiColors.text) }
+            Column(Modifier.weight(1f)) {
+                MovieHubText("Téléchargement groupé", color = UiColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                MovieHubText("${selection.content.title} • Saison ${selection.season.number}", color = UiColors.muted, fontSize = 12.sp, maxLines = 1)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                MovieHubText("Épisodes", color = UiColors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                MovieHubText("${available.size} épisode(s) téléchargeable(s)", color = UiColors.muted, fontSize = 11.sp)
+            }
+            TextButton(onClick = { selectedIds = if (selectedIds.size == available.size) emptySet() else available.map { it.id }.toSet() }) {
+                MovieHubText(if (selectedIds.size == available.size) "Tout retirer" else "Tout sélectionner", color = UiColors.accent, fontSize = 12.sp)
+            }
+        }
+        if (available.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                EmptyMessage("Aucun épisode avec une version vidéo disponible.")
+            }
+        } else {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+                items(available, key = { it.id }) { episode ->
+                    val poster = episode.poster ?: selection.content.poster
+                    val version = episode.versions.first()
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(UiColors.panel)
+                            .clickable { selectedIds = if (episode.id in selectedIds) selectedIds - episode.id else selectedIds + episode.id }
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (!poster.isNullOrBlank()) {
+                            AsyncImage(model = poster, contentDescription = "Épisode ${episode.number}",
+                                modifier = Modifier.width(88.dp).height(116.dp).clip(RoundedCornerShape(9.dp)), contentScale = ContentScale.Crop)
+                        } else {
+                            Box(Modifier.width(88.dp).height(116.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF202630)), contentAlignment = Alignment.Center) {
+                                MovieHubText("E${episode.number.toString().padStart(2, '0')}", color = UiColors.accent, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            MovieHubText("Épisode ${episode.number}", color = UiColors.text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            episode.title?.takeIf { it.isNotBlank() }?.let { MovieHubText(it, color = UiColors.muted, fontSize = 12.sp, maxLines = 2) }
+                            MovieHubText(version.label, color = UiColors.accent, fontSize = 11.sp)
+                            episode.durationSeconds?.let { MovieHubText("${it / 60} min", color = UiColors.muted, fontSize = 10.sp) }
+                        }
+                        Checkbox(checked = episode.id in selectedIds,
+                            onCheckedChange = { checked -> selectedIds = if (checked) selectedIds + episode.id else selectedIds - episode.id },
+                            colors = CheckboxDefaults.colors(checkedColor = UiColors.accent))
+                    }
+                }
+            }
+        }
+        Button(
+            onClick = {
+                available.filter { it.id in selectedIds }.forEach { episode -> episode.versions.firstOrNull()?.let { onDownload(episode, it) } }
+                onBack()
+            },
+            enabled = selectedCount > 0,
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp).height(52.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = UiColors.accent, contentColor = Color.Black)
+        ) {
+            Icon(Icons.Default.Download, null)
+            Spacer(Modifier.width(8.dp))
+            MovieHubText("Télécharger $selectedCount épisode(s)", fontWeight = FontWeight.Bold)
+        }
     }
 }
 
@@ -2047,7 +2156,7 @@ private fun SeriesDownloadGroup(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Box(
-                            Modifier.size(42.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF202630)),
+                            Modifier.width(66.dp).height(92.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF202630)),
                             contentAlignment = Alignment.Center
                         ) {
                             if (!posterUrl.isNullOrBlank()) {
