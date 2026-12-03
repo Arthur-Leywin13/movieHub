@@ -634,7 +634,7 @@ private fun MoviesHubApp(
                 containerColor = UiColors.background,
                 bottomBar = {
                     if (screen in listOf(Screen.HOME, Screen.CATEGORIES, Screen.DOWNLOADS, Screen.PROFILE)) {
-                        BottomNavigationBar(screen, activeDownloadCount) { backStack.clear(); screen = it }
+                        BottomNavigationBar(screen, activeDownloadCount) { destination -> backStack.clear(); if (destination == Screen.CATEGORIES) activeFilter = "Tous"; screen = destination }
                     }
                 }
             ) { padding ->
@@ -667,7 +667,13 @@ private fun MoviesHubApp(
                                 activeFilter = category.slug
                                 scope.launch {
                                     loading = true
-                                    runCatching { MoviesHubApi.contents(genre = category.slug) }
+                                    runCatching {
+                                        if (category.slug.startsWith("type:")) {
+                                            MoviesHubApi.contents(type = category.slug.substringAfter("type:"))
+                                        } else {
+                                            MoviesHubApi.contents(genre = category.slug)
+                                        }
+                                    }
                                         .onSuccess { media = it; error = null }
                                         .onFailure { error = "Impossible de charger cette catégorie" }
                                     loading = false
@@ -1296,7 +1302,32 @@ private fun CategoriesScreen(
     onBack: () -> Unit,
     onSelect: (MediaItem) -> Unit
 ) {
-    val activeName = genres.firstOrNull { it.slug == active }?.name ?: active
+    val typeCategories = listOf(
+        Genre("type:MOVIE", "Films"),
+        Genre("type:SERIES", "Séries"),
+        Genre("type:ANIME", "Animés")
+    )
+    val allCategories = typeCategories + genres
+    val activeName = allCategories.firstOrNull { it.slug == active }?.name ?: active
+    var categoryPosters by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+
+    LaunchedEffect(genres) {
+        val posters = mutableMapOf<String, String>()
+        typeCategories.forEach { category ->
+            runCatching {
+                MoviesHubApi.contents(type = category.slug.substringAfter("type:"))
+                    .firstOrNull { !it.poster.isNullOrBlank() }?.poster
+            }.getOrNull()?.let { posters[category.slug] = it }
+        }
+        genres.forEach { category ->
+            runCatching {
+                MoviesHubApi.contents(genre = category.slug)
+                    .firstOrNull { !it.poster.isNullOrBlank() }?.poster
+            }.getOrNull()?.let { posters[category.slug] = it }
+        }
+        categoryPosters = posters
+    }
+
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             MovieHubText("Explorer", color = UiColors.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
@@ -1304,7 +1335,7 @@ private fun CategoriesScreen(
         }
         if (active == "Tous") {
             MovieHubText("Choisis un univers", color = UiColors.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
-            if (genres.isEmpty()) {
+            if (allCategories.isEmpty()) {
                 EmptyMessage("Les catégories apparaîtront ici dès qu'elles seront disponibles dans le catalogue.")
             } else {
                 LazyVerticalGrid(
@@ -1313,27 +1344,52 @@ private fun CategoriesScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(genres.size) { index ->
-                        val category = genres[index]
-                        Column(
-                            Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(16.dp))
-                                .background(Brush.linearGradient(listOf(Color(0xFF302719), UiColors.panel)))
-                                .clickable { onFilter(category) }.padding(14.dp),
-                            verticalArrangement = Arrangement.SpaceBetween
+                    items(allCategories.size) { index ->
+                        val category = allCategories[index]
+                        val poster = categoryPosters[category.slug]
+                        Box(
+                            Modifier.fillMaxWidth().height(142.dp).clip(RoundedCornerShape(17.dp))
+                                .background(UiColors.panel)
+                                .clickable { onFilter(category) }
                         ) {
-                            Icon(
-                                when (category.name.lowercase()) {
-                                    "action" -> Icons.Default.Bolt
-                                    "aventure" -> Icons.Default.Explore
-                                    "comédie", "comedie" -> Icons.Default.TheaterComedy
-                                    "drame" -> Icons.Default.Theaters
-                                    "horreur" -> Icons.Default.DarkMode
-                                    "science-fiction", "science fiction" -> Icons.Default.RocketLaunch
-                                    "fantastique" -> Icons.Default.AutoAwesome
-                                    else -> Icons.Default.Movie
-                                }, null, tint = UiColors.accent, modifier = Modifier.size(25.dp)
+                            if (!poster.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = poster,
+                                    contentDescription = "Image de catégorie",
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF302719), UiColors.panel))))
+                            }
+                            Box(
+                                Modifier.fillMaxSize().background(
+                                    Brush.verticalGradient(listOf(Color(0x18000000), Color(0xCC050608)))
+                                )
                             )
-                            MovieHubText(category.name, color = UiColors.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            val categoryIcon = when (category.name.lowercase()) {
+                                "films", "film" -> Icons.Default.Movie
+                                "séries", "series" -> Icons.Default.LiveTv
+                                "animés", "animes", "anime" -> Icons.Default.Animation
+                                "action" -> Icons.Default.Bolt
+                                "aventure" -> Icons.Default.Explore
+                                "comédie", "comedie" -> Icons.Default.TheaterComedy
+                                "drame" -> Icons.Default.Theaters
+                                "horreur" -> Icons.Default.DarkMode
+                                "science-fiction", "science fiction" -> Icons.Default.RocketLaunch
+                                "fantastique" -> Icons.Default.AutoAwesome
+                                "romance" -> Icons.Default.Favorite
+                                "historique" -> Icons.Default.History
+                                "surnaturel" -> Icons.Default.Visibility
+                                else -> Icons.Default.Movie
+                            }
+                            Column(
+                                Modifier.fillMaxSize().padding(13.dp),
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Icon(categoryIcon, contentDescription = null, tint = UiColors.accent, modifier = Modifier.size(27.dp))
+                                MovieHubText(category.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            }
                         }
                     }
                 }
