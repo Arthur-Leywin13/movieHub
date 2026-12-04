@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "422338294937",
+    "project_id": "movie-296f7",
+    "storage_bucket": "movie-296f7.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:422338294937:android:6e893ce249cba2beeef408",
+        "android_client_info": {
+          "package_name": "com.movieshub.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "422338294937-7cnov8aknq12fosqqotlij41ovm1ferh.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.movieshub.app",
+            "certificate_hash": "fe525ad3ff0de31120ceff81cc1f817280f187a5"
+          }
+        },
+        {
+          "client_id": "422338294937-8ml9q7cn9lirhohg83ufvbren2v99ab2.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBAb9ZbKvMisEf5F9HbTIlqkHh16h1IjiQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "422338294937-8ml9q7cn9lirhohg83ufvbren2v99ab2.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
