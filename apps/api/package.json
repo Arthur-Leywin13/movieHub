@@ -11,7 +11,8 @@
   "dependencies": {
     "@movieshub/config": "*",
     "@movieshub/database": "*",
-    "@movieshub/shared": "*"
+    "@movieshub/shared": "*",
+    "firebase-admin": "^13.5.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
