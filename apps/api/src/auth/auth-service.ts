@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import {
   ConflictError,
   ForbiddenError,
@@ -117,6 +118,33 @@ export class AuthService {
     if (await this.users.findByEmail(email)) throw new ConflictError('Cet e-mail est déjà utilisé');
     const passwordHash = await hashPassword(input.password, this.cfg.passwordParams);
     const user = await this.users.create({ email, passwordHash, displayName: input.displayName });
+    return this.issueSession(user, ctx);
+  }
+
+  /** Connexion après vérification du jeton Firebase et de l'e-mail côté serveur. */
+  async loginWithGoogle(input: { email: string; displayName?: string | null }, ctx: ClientContext): Promise<AuthResult> {
+    const email = input.email.trim().toLowerCase();
+    if (!email || !email.includes('@')) throw new UnauthorizedError('Compte Google invalide');
+
+    let user = await this.users.findByEmail(email);
+    if (user?.status === 'SUSPENDED') throw new ForbiddenError('Compte suspendu');
+    if (user?.status === 'DELETED') throw new UnauthorizedError('Compte invalide');
+
+    if (!user) {
+      const localName = email.split('@')[0] ?? '';
+      const displayName = (input.displayName?.trim() || localName || 'Utilisateur').slice(0, 50);
+      const passwordHash = await hashPassword(randomBytes(48).toString('base64url'), this.cfg.passwordParams);
+      try {
+        user = await this.users.create({ email, passwordHash, displayName });
+      } catch (error) {
+        // Deux premières connexions Google simultanées peuvent créer le même e-mail.
+        user = await this.users.findByEmail(email);
+        if (!user) throw error;
+      }
+    }
+
+    if (user.status !== 'ACTIVE') throw new UnauthorizedError('Compte indisponible');
+    await this.users.touchLogin(user.id, this.cfg.now());
     return this.issueSession(user, ctx);
   }
 
