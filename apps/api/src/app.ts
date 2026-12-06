@@ -1,4 +1,5 @@
 import { Router } from './http/router.ts';
+import { AppError } from '@movieshub/shared';
 import type { AuditLogService } from './audit/service.ts';
 import { registerAuditLogRoutes } from './audit/routes.ts';
 import type { Handler, HttpRequest } from './http/types.ts';
@@ -23,6 +24,8 @@ import { registerContentWithdrawalRoutes } from './withdrawals/routes.ts';
 
 export interface AppDeps {
   auth: AuthService;
+  /** Vérificateur Firebase Admin ; absent si les secrets Firebase ne sont pas configurés. */
+  googleIdentity?: { verifyIdToken(token: string): Promise<{ email: string; displayName?: string | null }> };
   actors: ActorResolver;
   uploads: UploadService;
   catalogAdmin: CatalogAdminService;
@@ -103,6 +106,14 @@ export function buildApp(deps: AppDeps): Router {
       clientContext(req, b),
     );
     return { status: 201, body: result };
+  });
+
+  on('POST', '/auth/google', async (req) => {
+    if (!deps.googleIdentity) throw new AppError('INTERNAL_ERROR', 503, 'Connexion Google non configurée');
+    const b = asObject(req.body);
+    const identity = await deps.googleIdentity.verifyIdToken(str(b, 'idToken', { min: 20, max: 5000 }));
+    const result = await deps.auth.loginWithGoogle(identity, clientContext(req, b));
+    return { status: 200, body: result };
   });
 
   on('POST', '/auth/login', async (req) => {
