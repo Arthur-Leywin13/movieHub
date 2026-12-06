@@ -3,6 +3,9 @@
  * NON EXÉCUTÉ dans l'environnement de création (pas de base, pas de clés R2).
  */
 import { EnvError, loadApiEnv } from '@movieshub/config';
+import { cert, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { UnauthorizedError } from '@movieshub/shared';
 import { prisma } from '@movieshub/database';
 import { UploadService } from './admin/upload-service.ts';
 import { AuditLogService } from './audit/service.ts';
@@ -37,6 +40,24 @@ async function main(): Promise<void> {
     }
     throw err;
   }
+
+  // Secret JSON fourni uniquement dans Railway Variables, jamais dans le dépôt.
+  const firebaseServiceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  const googleIdentity = firebaseServiceAccountJson
+    ? (() => {
+        const serviceAccount = JSON.parse(firebaseServiceAccountJson) as Record<string, unknown>;
+        const firebaseApp = initializeApp({ credential: cert(serviceAccount as Parameters<typeof cert>[0]) }, 'movieshub-google-auth');
+        return {
+          verifyIdToken: async (token: string) => {
+            const decoded = await getAuth(firebaseApp).verifyIdToken(token);
+            if (!decoded.email || decoded.email_verified !== true) {
+              throw new UnauthorizedError('Adresse Google non vérifiée');
+            }
+            return { email: decoded.email, displayName: decoded.name ?? null };
+          },
+        };
+      })()
+    : undefined;
 
   const admins = new PrismaAdminRepo(prisma);
   const users = new PrismaUserRepo(prisma);
@@ -100,6 +121,7 @@ async function main(): Promise<void> {
 
   const router = buildApp({
     auth,
+    googleIdentity,
     actors,
     uploads,
     catalogAdmin,
