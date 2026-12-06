@@ -43,6 +43,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
+import kotlinx.coroutines.tasks.await
 import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
@@ -255,6 +264,21 @@ internal object MoviesHubApi {
     }
 
     private fun get(path: String): String = request(path, "GET")
+
+    suspend fun authenticateWithGoogle(firebaseIdToken: String): AuthSessionData = withContext(Dispatchers.IO) {
+        val body = JSONObject()
+            .put("idToken", firebaseIdToken)
+            .put("platform", "ANDROID")
+            .put("deviceName", "Android")
+        val result = JSONObject(request("/auth/google", "POST", body))
+        val user = result.getJSONObject("user")
+        AuthSessionData(
+            SessionUser(user.getString("id"), user.getString("email"), user.getString("displayName")),
+            result.getString("accessToken"),
+            result.getString("refreshToken"),
+            System.currentTimeMillis() + result.optLong("expiresIn", 900L) * 1000L
+        )
+    }
 
     suspend fun authenticate(email: String, password: String, displayName: String?, register: Boolean): AuthSessionData =
         withContext(Dispatchers.IO) {
@@ -866,6 +890,38 @@ private fun MoviesHubApp(
                             error = authError,
                             onErrorConsumed = { authError = null },
                             onBack = { goBack() },
+                            onGoogleSignIn = {
+                                scope.launch {
+                                    runCatching {
+                                        val credentialManager = CredentialManager.create(context)
+                                        val googleOption = GetGoogleIdOption.Builder()
+                                            .setServerClientId(context.getString(R.string.default_web_client_id))
+                                            .setFilterByAuthorizedAccounts(false)
+                                            .build()
+                                        val request = GetCredentialRequest.Builder()
+                                            .addCredentialOption(googleOption)
+                                            .build()
+                                        val response = credentialManager.getCredential(context, request)
+                                        val credential = response.credential
+                                        if (credential !is CustomCredential || credential.type != TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                                            error("Type de compte Google non reconnu.")
+                                        }
+                                        val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
+                                        val firebaseCredential = GoogleAuthProvider.getCredential(googleCredential.idToken, null)
+                                        val authResult = FirebaseAuth.getInstance().signInWithCredential(firebaseCredential).await()
+                                        val firebaseUser = authResult.user ?: error("Compte Firebase introuvable.")
+                                        val firebaseToken = firebaseUser.getIdToken(true).await().token
+                                            ?: error("Jeton Firebase indisponible.")
+                                        MoviesHubApi.authenticateWithGoogle(firebaseToken)
+                                    }.onSuccess {
+                                        SecureSessionStore.save(context, it)
+                                        session = it
+                                        goBack()
+                                    }.onFailure {
+                                        authError = it.message ?: "Connexion Google impossible"
+                                    }
+                                }
+                            },
                             onSubmit = { email, password, displayName, register ->
                                 scope.launch {
                                     runCatching { MoviesHubApi.authenticate(email, password, displayName, register) }
@@ -2615,6 +2671,7 @@ private fun AuthScreen(
     error: String?,
     onErrorConsumed: () -> Unit,
     onBack: () -> Unit,
+    onGoogleSignIn: () -> Unit,
     onSubmit: (String, String, String, Boolean) -> Unit
 ) {
     var register by remember { mutableStateOf(false) }
@@ -2629,6 +2686,26 @@ private fun AuthScreen(
         MovieHubText(if (register) "Créer un compte" else "Bienvenue", color = UiColors.text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
         MovieHubText(if (register) "Rejoins Movie X pour retrouver tes contenus." else "Connecte-toi pour synchroniser ton profil.", color = UiColors.muted, fontSize = 13.sp)
         Spacer(Modifier.height(24.dp))
+        OutlinedButton(
+            onClick = {
+                onErrorConsumed()
+                submitting = true
+                onGoogleSignIn()
+            },
+            enabled = !submitting,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Default.AccountCircle, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            MovieHubText("Continuer avec Google")
+        }
+        Spacer(Modifier.height(18.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            HorizontalDivider(Modifier.weight(1f), color = UiColors.muted.copy(alpha = 0.35f))
+            MovieHubText("  OU  ", color = UiColors.muted, fontSize = 11.sp)
+            HorizontalDivider(Modifier.weight(1f), color = UiColors.muted.copy(alpha = 0.35f))
+        }
+        Spacer(Modifier.height(18.dp))
         if (register) {
             OutlinedTextField(value = displayName, onValueChange = { displayName = it }, label = { MovieHubText("Nom affiché") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
