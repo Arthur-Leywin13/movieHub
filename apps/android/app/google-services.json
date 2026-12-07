@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "422338294937-62jscs753e6br3ehe1rcrq4h3tht3jbt.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.movieshub.app",
+            "certificate_hash": "ce5d9bb3186ea2da36ff40962884b08eefcbea9a"
+          }
+        },
+        {
           "client_id": "422338294937-7cnov8aknq12fosqqotlij41ovm1ferh.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
