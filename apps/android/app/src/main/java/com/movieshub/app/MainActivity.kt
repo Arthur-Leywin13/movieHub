@@ -46,7 +46,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.auth.FirebaseAuth
@@ -894,10 +895,11 @@ private fun MoviesHubApp(
                                 scope.launch {
                                     runCatching {
                                         val credentialManager = CredentialManager.create(context)
-                                        val googleOption = GetGoogleIdOption.Builder()
-                                            .setServerClientId(context.getString(R.string.default_web_client_id))
-                                            .setFilterByAuthorizedAccounts(false)
-                                            .build()
+                                        // Flux explicite adapté au bouton « Continuer avec Google ».
+                                        // Contrairement au flux de sélection silencieux, il ouvre le sélecteur de compte.
+                                        val googleOption = GetSignInWithGoogleOption.Builder(
+                                            context.getString(R.string.default_web_client_id)
+                                        ).build()
                                         val request = GetCredentialRequest.Builder()
                                             .addCredentialOption(googleOption)
                                             .build()
@@ -918,7 +920,11 @@ private fun MoviesHubApp(
                                         session = it
                                         goBack()
                                     }.onFailure {
-                                        authError = it.message ?: "Connexion Google impossible"
+                                        authError = if (it is NoCredentialException) {
+                                            "Aucun compte Google proposé. Vérifie Google Play Services et réessaie."
+                                        } else {
+                                            it.message ?: "Connexion Google impossible"
+                                        }
                                     }
                                 }
                             },
