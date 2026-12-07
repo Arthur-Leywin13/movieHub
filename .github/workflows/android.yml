@@ -27,6 +27,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Restore persistent Android signing key
+        if: github.event_name != 'pull_request'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/movieshub-release.p12"
+            echo "MOVIESHUB_KEYSTORE_PATH=$RUNNER_TEMP/movieshub-release.p12" >> "$GITHUB_ENV"
+            echo "MOVIESHUB_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "MOVIESHUB_KEY_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "MOVIESHUB_KEY_ALIAS=movieshub" >> "$GITHUB_ENV"
+            echo "Persistent signing key restored."
+          else
+            echo "::warning::Persistent signing secrets are not configured; using the temporary debug key."
+          fi
       - name: Assemble debug APK
         run: gradle -p apps/android assembleDebug -PmovieshubApiBaseUrl=https://moviehub-production-e674b6df.up.railway.app
       - name: Export debug signing fingerprints
