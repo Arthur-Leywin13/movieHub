@@ -11,6 +11,19 @@ android {
     namespace = "com.movieshub.app"
     compileSdk = 35
 
+    signingConfigs {
+        getByName("debug") {
+            val keystorePath = System.getenv("MOVIESHUB_KEYSTORE_PATH")
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("MOVIESHUB_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("MOVIESHUB_KEY_ALIAS")
+                keyPassword = System.getenv("MOVIESHUB_KEY_PASSWORD")
+                storeType = "pkcs12"
+            }
+        }
+    }
+
     defaultConfig {
         applicationId = "com.movieshub.app"
         minSdk = 26
