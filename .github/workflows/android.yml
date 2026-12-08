@@ -1,4 +1,5 @@
 name: Android build
+# Uses the persistent Android signing key from Actions secrets when configured.
 
 on:
   workflow_dispatch:
