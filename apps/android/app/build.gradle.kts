@@ -22,6 +22,23 @@ android {
                 storeType = "pkcs12"
             }
         }
+        create("release") {
+            val keystorePath = System.getenv("MOVIESHUB_KEYSTORE_PATH")
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("MOVIESHUB_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("MOVIESHUB_KEY_ALIAS")
+                keyPassword = System.getenv("MOVIESHUB_KEY_PASSWORD")
+                storeType = "pkcs12"
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
     }
 
     defaultConfig {
