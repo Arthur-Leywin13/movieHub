@@ -1,5 +1,4 @@
 name: Android build
-# Uses the persistent Android signing key from Actions secrets when configured.
 
 on:
   workflow_dispatch:
@@ -34,28 +33,43 @@ jobs:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/movieshub-release.p12"
-            echo "MOVIESHUB_KEYSTORE_PATH=$RUNNER_TEMP/movieshub-release.p12" >> "$GITHUB_ENV"
-            echo "MOVIESHUB_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-            echo "MOVIESHUB_KEY_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-            echo "MOVIESHUB_KEY_ALIAS=movieshub" >> "$GITHUB_ENV"
-            echo "Persistent signing key restored."
-          else
-            echo "::warning::Persistent signing secrets are not configured; using the temporary debug key."
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "::error::The permanent Android signing secrets are missing."
+            exit 1
           fi
-      - name: Assemble debug APK
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/movieshub-release.p12"
+          echo "MOVIESHUB_KEYSTORE_PATH=$RUNNER_TEMP/movieshub-release.p12" >> "$GITHUB_ENV"
+          echo "MOVIESHUB_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "MOVIESHUB_KEY_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "MOVIESHUB_KEY_ALIAS=movieshub" >> "$GITHUB_ENV"
+          echo "Permanent PKCS12 signing key restored."
+      - name: Assemble signed release APK
+        if: github.event_name != 'pull_request'
+        run: gradle -p apps/android assembleRelease -PmovieshubApiBaseUrl=https://moviehub-production-e674b6df.up.railway.app
+      - name: Assemble debug APK for pull requests
+        if: github.event_name == 'pull_request'
         run: gradle -p apps/android assembleDebug -PmovieshubApiBaseUrl=https://moviehub-production-e674b6df.up.railway.app
-      - name: Export debug signing fingerprints
+      - name: Export signing fingerprints
+        if: github.event_name != 'pull_request'
         run: gradle -p apps/android :app:signingReport | tee signing-report.txt
       - name: Upload signing report
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: MovieHub-signing-report
           path: signing-report.txt
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
+      - name: Upload signed release APK
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MovieHub-release-APK
+          path: apps/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload debug APK
+        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: MovieHub-debug-APK
