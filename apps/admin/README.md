@@ -48,6 +48,6 @@ Le serveur Python ne fait que servir les fichiers statiques. Il ne stocke aucun 
 - Les opérations catalogue, médias, programmation et notifications utilisent les routes `/admin/*` déjà protégées et journalisées côté API.
 - Les fichiers sont envoyés directement vers R2. Ne ferme pas l’onglet pendant un envoi multipart ; la reprise après fermeture de page n’est pas encore intégrée à l’interface.
 - Les compteurs de statuts de la vue générale sont calculés sur les 50 premières fiches chargées ; le total affiché vient du nombre global renvoyé par l’API.
-- Les journaux d’audit existent côté API, mais une page de consultation des journaux et une gestion des comptes/rôles administrateurs restent à développer.
+- Le journal d’audit est consultable dans le dashboard. La gestion des comptes et des rôles est réservée au super-administrateur et utilise les routes `/admin/users`.
 - Les notifications sont actuellement des notifications internes à l’application ; l’envoi push FCM n’est pas inclus.
 - N’envoie que des médias que Movie X est autorisé à distribuer.
