@@ -278,11 +278,22 @@
       subtitleLanguages: splitValues($("#contentSubs").value).map((x) => x.toLowerCase())
     };
     const result = await api("/admin/contents", { method: "POST", body: payload });
+    const contentId = result.content.id;
+    const posterFile = $("#contentPosterFile").files[0];
+    const trailerFile = $("#contentTrailerFile").files[0];
+    if (posterFile) {
+      const mediaFileId = await uploadFile(posterFile, "IMAGE");
+      await api("/admin/contents/" + contentId + "/posters", { method: "POST", body: { mediaFileId, kind: "POSTER", makePrimary: true } });
+    }
+    if (trailerFile) {
+      const mediaFileId = await uploadFile(trailerFile, "TRAILER_VIDEO");
+      await api("/admin/contents/" + contentId + "/trailers", { method: "POST", body: { title: "Bande-annonce", mediaFileId, makePrimary: true } });
+    }
     $("#contentDialog").close();
     $("#contentForm").reset();
-    toast("Fiche créée en brouillon.");
+    toast("Fiche créée en brouillon avec ses médias.");
     await loadCatalog(1);
-    await openContent(result.content.id);
+    await openContent(contentId);
   }
 
   async function setContentStatus(id, status) {
@@ -425,6 +436,7 @@
     event.preventDefault();
     const form = event.currentTarget, values = formObject(form);
     const mediaFile = form.elements.mediaFile.files[0];
+    if (!mediaFile && !values.externalUrl) throw new Error("Ajoute une vidéo ou une URL HTTPS pour la bande-annonce.");
     const mediaFileId = mediaFile ? await uploadFile(mediaFile, "TRAILER_VIDEO") : "";
     const payload = {
       ...(values.title ? { title: values.title } : {}),
