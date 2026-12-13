@@ -64,9 +64,13 @@ class LocalVideoTransferServer(private val videos: List<Pair<File, String>>) : A
                     return
                 }
                 val target = request[1]
+                var rangeHeader: String? = null
                 while (true) {
                     val line = input.readLine() ?: break
                     if (line.isEmpty()) break
+                    if (line.startsWith("Range:", ignoreCase = true)) {
+                        rangeHeader = line.substringAfter(":").trim()
+                    }
                 }
                 val path = target.substringBefore("?")
                 val query = target.substringAfter("?", "")
@@ -91,31 +95,37 @@ class LocalVideoTransferServer(private val videos: List<Pair<File, String>>) : A
                         )
                     }
                     val bytes = manifest.toString().toByteArray(Charsets.UTF_8)
-                    val out = peer.getOutputStream()
-                    out.write(
-                        ("HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n" +
-                            "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n")
-                            .toByteArray(Charsets.US_ASCII)
-                    )
-                    out.write(bytes)
-                    out.flush()
-                    return
-                }
-                if (path.startsWith("/file/")) {
-                    val index = path.removePrefix("/file/").toIntOrNull()
-                    val file = index?.let { videos.getOrNull(it)?.first }
-                    if (file == null || !file.isFile || !file.canRead()) {
-                        respond(peer, 404, "Not Found", "File unavailable")
+                    val length = file.length()
+                    val requestedOffset = rangeHeader?.let {
+                        Regex("^bytes=(\\d+)-$").matchEntire(it)?.groupValues?.get(1)?.toLongOrNull()
+                    }
+                    if (rangeHeader != null && requestedOffset == null) {
+                        respond(peer, 416, "Range Not Satisfiable", "Invalid byte range")
                         return
                     }
+                    val offset = requestedOffset ?: 0L
+                    if (offset >= length) {
+                        respond(peer, 416, "Range Not Satisfiable", "Range starts beyond file")
+                        return
+                    }
+                    val partial = offset > 0L
                     val out = peer.getOutputStream()
-                    out.write(
-                        ("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n" +
-                            "Content-Length: ${file.length()}\r\nConnection: close\r\n\r\n")
-                            .toByteArray(Charsets.US_ASCII)
-                    )
-                    file.inputStream().use { it.copyTo(out, 256 * 1024) }
+                    val status = if (partial) "206 Partial Content" else "200 OK"
+                    val headers = buildString {
+                        append("HTTP/1.1 $status\\r\\n")
+                        append("Content-Type: application/octet-stream\\r\\n")
+                        append("Accept-Ranges: bytes\\r\\n")
+                        append("Content-Length: ${length - offset}\\r\\n")
+                        if (partial) append("Content-Range: bytes $offset-${length - 1}/$length\\r\\n")
+                        append("Connection: close\\r\\n\\r\\n")
+                    }
+                    out.write(headers.toByteArray(Charsets.US_ASCII))
+                    java.io.FileInputStream(file).use { source ->
+                        source.channel.position(offset)
+                        source.copyTo(out, 256 * 1024)
+                    }
                     out.flush()
+                    return
                     return
                 }
                 respond(peer, 404, "Not Found", "Unknown path")
@@ -173,8 +183,11 @@ fun createLocalTransferQr(uri: String): Bitmap {
     }
 }
 
-suspend fun receiveMovieHubTransfer(context: Context, uri: Uri): List<SharedVideo> =
-    withContext(Dispatchers.IO) {
+suspend fun receiveMovieHubTransfer(
+    context: Context,
+    uri: Uri,
+    onProgress: suspend (String, Long, Long) -> Unit = { _, _, _ -> }
+): List<SharedVideo> = withContext(Dispatchers.IO) {
         val host = uri.getQueryParameter("host") ?: error("QR de transfert invalide.")
         require(host.matches(Regex("[0-9]{1,3}(\\.[0-9]{1,3}){3}"))) {
             "Adresse locale invalide."
@@ -186,6 +199,7 @@ suspend fun receiveMovieHubTransfer(context: Context, uri: Uri): List<SharedVide
         val port = uri.getQueryParameter("port")?.toIntOrNull()
             ?: error("Port de transfert invalide.")
         val token = uri.getQueryParameter("token") ?: error("Jeton de transfert absent.")
+        require(token.matches(Regex("[A-Za-z0-9_-]{24,128}"))) { "Jeton de transfert invalide." }
         val expectedCount = uri.getQueryParameter("count")?.toIntOrNull()
             ?: error("Nombre de fichiers invalide.")
         require(port in 1..65535 && expectedCount in 1..100) {
@@ -229,29 +243,50 @@ suspend fun receiveMovieHubTransfer(context: Context, uri: Uri): List<SharedVide
                     directory,
                     title + "_" + UUID.randomUUID().toString().take(8) + "." + ext
                 )
-                val connection = get("/file/$index?token=$token")
+                // Retain incomplete bytes for retry with the same QR/session token.
+                val partial = File(directory, ".moviehub_${token.take(24)}_$index.part")
+                if (partial.length() > expectedSize) partial.delete()
+                if (partial.length() == expectedSize) {
+                    require(partial.renameTo(destination)) { "Impossible de finaliser « $title »." }
+                    received += SharedVideo(destination, title)
+                    onProgress(title, expectedSize, expectedSize)
+                    continue
+                }
+
+                val offset = partial.length()
+                val connection = get("/file/$index?token=$token").apply {
+                    if (offset > 0L) setRequestProperty("Range", "bytes=$offset-")
+                }
                 try {
-                    if (connection.responseCode != 200) {
-                        error("Échec de réception de « $title ».")
+                    val code = connection.responseCode
+                    require((offset == 0L && code == 200) || (offset > 0L && code == 206)) {
+                        "Le serveur ne permet pas de reprendre « $title ». Garde le QR code affiché et réessaie."
                     }
+                    var totalReceived = offset
                     connection.inputStream.use { input ->
-                        destination.outputStream().buffered().use { output ->
-                            input.copyTo(output, 256 * 1024)
+                        java.io.FileOutputStream(partial, offset > 0L).buffered().use { output ->
+                            val buffer = ByteArray(256 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                output.write(buffer, 0, count)
+                                totalReceived += count
+                                onProgress(title, totalReceived, expectedSize)
+                            }
                         }
                     }
-                    require(destination.length() == expectedSize) {
-                        "Le fichier « $title » est incomplet. Réessaie le transfert."
+                    require(partial.length() == expectedSize) {
+                        "Le fichier « $title » est incomplet. Réessaie sans fermer le QR code."
                     }
+                    require(partial.renameTo(destination)) { "Impossible de finaliser « $title »." }
                     received += SharedVideo(destination, title)
-                } catch (error: Throwable) {
-                    destination.delete()
-                    throw error
                 } finally {
                     connection.disconnect()
                 }
             }
             received
         } catch (error: Throwable) {
+            // Keep the current .part file so an interrupted transfer can resume.
             received.forEach { it.file.delete() }
             throw error
         }
