@@ -587,8 +587,14 @@ private fun MoviesHubApp(
         val uri = incomingShareUri
         if (uri != null) {
             runCatching {
-                if (uri.scheme == "moviehub") receiveMovieHubTransfer(context, uri)
-                else listOf(importSharedVideo(context, uri))
+                if (uri.scheme == "moviehub") {
+                    receiveMovieHubTransfer(context, uri) { title, receivedBytes, totalBytes ->
+                        val percent = ((receivedBytes * 100L) / totalBytes.coerceAtLeast(1L)).coerceIn(0L, 100L)
+                        withContext(Dispatchers.Main) {
+                            transferNotice = "Réception de $title : $percent %"
+                        }
+                    }
+                } else listOf(importSharedVideo(context, uri))
             }
                 .onSuccess { received ->
                     importedVideos = listSharedVideos(context)
