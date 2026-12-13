@@ -644,7 +644,8 @@
       if (view === "catalog") await loadCatalog(1);
       if (view === "planning") await loadSchedules();
       if (view === "withdrawals") await loadWithdrawals();
-      if (view === "audit") await loadAuditLogs(1);\n      if (view === "users") await loadUsers(1);
+      if (view === "audit") await loadAuditLogs(1);
+      if (view === "users") await loadUsers(1);
     } catch (error) { showNotice(error.message, true); }
   }
 
