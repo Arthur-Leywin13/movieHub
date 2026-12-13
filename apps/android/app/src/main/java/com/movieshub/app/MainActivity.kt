@@ -586,6 +586,11 @@ private fun MoviesHubApp(
     LaunchedEffect(incomingShareUri) {
         val uri = incomingShareUri
         if (uri != null) {
+            if (uri.scheme == "moviehub") {
+                backStack.clear()
+                screen = Screen.DOWNLOADS
+                transferNotice = "Connexion au téléphone expéditeur…"
+            }
             runCatching {
                 if (uri.scheme == "moviehub") {
                     receiveMovieHubTransfer(context, uri) { title, receivedBytes, totalBytes ->
