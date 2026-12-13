@@ -281,6 +281,11 @@
     const contentId = result.content.id;
     const posterFile = $("#contentPosterFile").files[0];
     const trailerFile = $("#contentTrailerFile").files[0];
+    $("#contentDialog").close();
+    $("#contentForm").reset();
+    toast("Fiche créée en brouillon.");
+    await loadCatalog(1);
+    await openContent(contentId);
     if (posterFile) {
       const mediaFileId = await uploadFile(posterFile, "IMAGE");
       await api("/admin/contents/" + contentId + "/posters", { method: "POST", body: { mediaFileId, kind: "POSTER", makePrimary: true } });
@@ -289,11 +294,10 @@
       const mediaFileId = await uploadFile(trailerFile, "TRAILER_VIDEO");
       await api("/admin/contents/" + contentId + "/trailers", { method: "POST", body: { title: "Bande-annonce", mediaFileId, makePrimary: true } });
     }
-    $("#contentDialog").close();
-    $("#contentForm").reset();
-    toast("Fiche créée en brouillon avec ses médias.");
-    await loadCatalog(1);
-    await openContent(contentId);
+    if (posterFile || trailerFile) {
+      toast("Médias téléversés et associés à la fiche.");
+      await openContent(contentId);
+    }
   }
 
   async function setContentStatus(id, status) {
