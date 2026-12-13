@@ -95,6 +95,23 @@ class LocalVideoTransferServer(private val videos: List<Pair<File, String>>) : A
                         )
                     }
                     val bytes = manifest.toString().toByteArray(Charsets.UTF_8)
+                    val out = peer.getOutputStream()
+                    out.write(
+                        ("HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n" +
+                            "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n")
+                            .toByteArray(Charsets.US_ASCII)
+                    )
+                    out.write(bytes)
+                    out.flush()
+                    return
+                }
+                if (path.startsWith("/file/")) {
+                    val index = path.removePrefix("/file/").toIntOrNull()
+                    val file = index?.let { videos.getOrNull(it)?.first }
+                    if (file == null || !file.isFile || !file.canRead()) {
+                        respond(peer, 404, "Not Found", "File unavailable")
+                        return
+                    }
                     val length = file.length()
                     val requestedOffset = rangeHeader?.let {
                         Regex("^bytes=(\\d+)-$").matchEntire(it)?.groupValues?.get(1)?.toLongOrNull()
@@ -112,12 +129,12 @@ class LocalVideoTransferServer(private val videos: List<Pair<File, String>>) : A
                     val out = peer.getOutputStream()
                     val status = if (partial) "206 Partial Content" else "200 OK"
                     val headers = buildString {
-                        append("HTTP/1.1 $status\\r\\n")
-                        append("Content-Type: application/octet-stream\\r\\n")
-                        append("Accept-Ranges: bytes\\r\\n")
-                        append("Content-Length: ${length - offset}\\r\\n")
-                        if (partial) append("Content-Range: bytes $offset-${length - 1}/$length\\r\\n")
-                        append("Connection: close\\r\\n\\r\\n")
+                        append("HTTP/1.1 $status\r\n")
+                        append("Content-Type: application/octet-stream\r\n")
+                        append("Accept-Ranges: bytes\r\n")
+                        append("Content-Length: ${length - offset}\r\n")
+                        if (partial) append("Content-Range: bytes $offset-${length - 1}/$length\r\n")
+                        append("Connection: close\r\n\r\n")
                     }
                     out.write(headers.toByteArray(Charsets.US_ASCII))
                     java.io.FileInputStream(file).use { source ->
@@ -125,7 +142,6 @@ class LocalVideoTransferServer(private val videos: List<Pair<File, String>>) : A
                         source.copyTo(out, 256 * 1024)
                     }
                     out.flush()
-                    return
                     return
                 }
                 respond(peer, 404, "Not Found", "Unknown path")
