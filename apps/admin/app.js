@@ -677,7 +677,10 @@
       if (target.dataset.cancelSchedule) {
         if (confirm("Annuler cette action programmée ?")) api("/admin/scheduled-publications/" + target.dataset.cancelSchedule, { method: "DELETE" }).then(loadSchedules).then(() => toast("Programmation annulée.")).catch((error) => toast(error.message, true));
       }
-      if (target.dataset.userStatus) setUserStatus(target.dataset.userStatus, target.dataset.nextStatus).catch((error) => toast(error.message, true));\n      if (target.dataset.userRoleSave) setUserAdminRole(target.dataset.userRoleSave).catch((error) => toast(error.message, true));\n      if (target.dataset.userAdminRevoke) revokeUserAdmin(target.dataset.userAdminRevoke).catch((error) => toast(error.message, true));\n      if (target.dataset.cancelWithdrawal) {
+      if (target.dataset.userStatus) setUserStatus(target.dataset.userStatus, target.dataset.nextStatus).catch((error) => toast(error.message, true));
+      if (target.dataset.userRoleSave) setUserAdminRole(target.dataset.userRoleSave).catch((error) => toast(error.message, true));
+      if (target.dataset.userAdminRevoke) revokeUserAdmin(target.dataset.userAdminRevoke).catch((error) => toast(error.message, true));
+      if (target.dataset.cancelWithdrawal) {
         if (confirm("Annuler ce retrait ?")) api("/admin/content-withdrawals/" + target.dataset.cancelWithdrawal, { method: "DELETE" }).then(loadWithdrawals).then(() => toast("Retrait annulé.")).catch((error) => toast(error.message, true));
       }
     });
@@ -707,7 +710,11 @@
     $("#notificationType").addEventListener("change", updateAudienceFields);
     $("#withdrawalForm").addEventListener("submit", (event) => createWithdrawal(event).catch((error) => toast(error.message, true)));
     $("#loadWithdrawals").addEventListener("click", () => loadWithdrawals().catch((error) => toast(error.message, true)));
-    $("#usersSearchButton").addEventListener("click", () => loadUsers(1).catch((error) => showNotice(error.message, true)));\n    $("#usersSearch").addEventListener("keydown", (event) => { if (event.key === "Enter") loadUsers(1).catch((error) => showNotice(error.message, true)); });\n    $("#usersPrev").addEventListener("click", () => loadUsers(Math.max(1, state.usersPage - 1)).catch((error) => toast(error.message, true)));\n    $("#usersNext").addEventListener("click", () => loadUsers(state.usersPage + 1).catch((error) => toast(error.message, true)));\n    $("#loadAuditLogs").addEventListener("click", () => loadAuditLogs(state.auditPage || 1).catch((error) => toast(error.message, true)));
+    $("#usersSearchButton").addEventListener("click", () => loadUsers(1).catch((error) => showNotice(error.message, true)));
+    $("#usersSearch").addEventListener("keydown", (event) => { if (event.key === "Enter") loadUsers(1).catch((error) => showNotice(error.message, true)); });
+    $("#usersPrev").addEventListener("click", () => loadUsers(Math.max(1, state.usersPage - 1)).catch((error) => toast(error.message, true)));
+    $("#usersNext").addEventListener("click", () => loadUsers(state.usersPage + 1).catch((error) => toast(error.message, true)));
+    $("#loadAuditLogs").addEventListener("click", () => loadAuditLogs(state.auditPage || 1).catch((error) => toast(error.message, true)));
     $("#auditPrev").addEventListener("click", () => loadAuditLogs(Math.max(1, (state.auditPage || 1) - 1)).catch((error) => toast(error.message, true)));
     $("#auditNext").addEventListener("click", () => loadAuditLogs((state.auditPage || 1) + 1).catch((error) => toast(error.message, true)));
   }
