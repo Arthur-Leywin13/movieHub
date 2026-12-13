@@ -27,8 +27,8 @@ import kotlin.concurrent.thread
 class LocalVideoTransferServer(private val videos: List<Pair<File, String>>) : AutoCloseable {
     private val secret = UUID.randomUUID().toString().replace("-", "") +
         UUID.randomUUID().toString().replace("-", "")
-    private val socket = ServerSocket(0, 8)
     private val host = findLanAddress()
+    private val socket = ServerSocket(0, 8)
     @Volatile private var closed = false
 
     val uri: String =
@@ -93,8 +93,8 @@ class LocalVideoTransferServer(private val videos: List<Pair<File, String>>) : A
                     val bytes = manifest.toString().toByteArray(Charsets.UTF_8)
                     val out = peer.getOutputStream()
                     out.write(
-                        "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n" +
-                            "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+                        ("HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n" +
+                            "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n")
                             .toByteArray(Charsets.US_ASCII)
                     )
                     out.write(bytes)
@@ -110,8 +110,8 @@ class LocalVideoTransferServer(private val videos: List<Pair<File, String>>) : A
                     }
                     val out = peer.getOutputStream()
                     out.write(
-                        "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n" +
-                            "Content-Length: ${file.length()}\r\nConnection: close\r\n\r\n"
+                        ("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n" +
+                            "Content-Length: ${file.length()}\r\nConnection: close\r\n\r\n")
                             .toByteArray(Charsets.US_ASCII)
                     )
                     file.inputStream().use { it.copyTo(out, 256 * 1024) }
@@ -129,8 +129,8 @@ class LocalVideoTransferServer(private val videos: List<Pair<File, String>>) : A
         val bytes = body.toByteArray(Charsets.UTF_8)
         val out = peer.getOutputStream()
         out.write(
-            "HTTP/1.1 $code $status\r\nContent-Type: text/plain; charset=utf-8\r\n" +
-                "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+            ("HTTP/1.1 $code $status\r\nContent-Type: text/plain; charset=utf-8\r\n" +
+                "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n")
                 .toByteArray(Charsets.US_ASCII)
         )
         out.write(bytes)
