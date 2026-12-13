@@ -31,7 +31,6 @@ jobs:
           touch _site/.nojekyll
       - name: Configure Pages
         uses: actions/configure-pages@v5
-        with:
       - name: Upload website
         uses: actions/upload-pages-artifact@v3
         with:
