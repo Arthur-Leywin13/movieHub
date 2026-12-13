@@ -40,7 +40,7 @@
         <button class="nav-item" data-view="planning"><span class="nav-icon">◷</span>Programmation</button>
         <button class="nav-item" data-view="notifications"><span class="nav-icon">◉</span>Notifications</button>
         <button class="nav-item" data-view="withdrawals"><span class="nav-icon">⌁</span>Retraits</button>
-        <button class="nav-item" data-view="audit"><span class="nav-icon">≡</span>Journal d’audit</button>
+        <button class="nav-item" data-view="audit"><span class="nav-icon">≡</span>Journal d’audit</button>\n        <button class="nav-item" data-view="users"><span class="nav-icon">♙</span>Utilisateurs</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="secure-chip"><span class="status-dot"></span><span>Session sécurisée</span></div>
@@ -143,6 +143,23 @@
           </form>
         </div>
         <div class="panel table-panel"><div class="panel-heading"><div><p class="eyebrow">SUIVI</p><h3>Retraits programmés</h3></div><button class="btn secondary" id="loadWithdrawals">Actualiser</button></div><div id="withdrawalList" class="simple-list"><div class="empty-state">Chargement…</div></div></div>
+      </section>
+
+      <section class="view" id="view-users">
+        <div class="section-toolbar">
+          <div><p class="muted">Recherche des comptes, suspension et attribution des rôles administrateurs.</p></div>
+          <span class="notice warning">Réservé au super-administrateur.</span>
+        </div>
+        <div class="filter-bar">
+          <div class="search-field"><span>⌕</span><input id="usersSearch" type="search" placeholder="Rechercher par nom ou e-mail…" autocomplete="off"></div>
+          <button class="btn secondary" id="usersSearchButton">Rechercher</button>
+        </div>
+        <div class="panel table-panel">
+          <div class="table-heading"><strong>Comptes utilisateurs</strong><span id="usersCount" class="muted">—</span></div>
+          <div class="table-wrap"><table><thead><tr><th>UTILISATEUR</th><th>STATUT</th><th>RÔLE</th><th>CRÉÉ LE</th><th>DERNIÈRE CONNEXION</th><th>SESSIONS</th><th>ACTIONS</th></tr></thead><tbody id="usersRows"><tr><td colspan="7" class="empty-cell">Ouvre cette section pour charger les comptes.</td></tr></tbody></table></div>
+          <div class="pagination"><button class="btn ghost" id="usersPrev" disabled>← Précédent</button><span id="usersPageInfo">Page 1</span><button class="btn ghost" id="usersNext" disabled>Suivant →</button></div>
+        </div>
+        <p class="notice subtle">La suspension révoque les sessions actives. Les droits du super-administrateur ne peuvent pas être modifiés depuis cette page. Toutes les opérations sont journalisées par l’API.</p>
       </section>
 
       <section class="view" id="view-audit">
