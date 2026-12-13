@@ -3,7 +3,7 @@
 
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
-  const state = { api: "", session: null, page: 1, total: 0, catalogItems: [], currentContent: null, uploadBusy: false };
+  const state = { api: "", session: null, page: 1, total: 0, catalogItems: [], currentContent: null, uploadBusy: false, usersPage: 1, usersTotal: 0, users: [] };
   const STATUS_LABELS = {
     DRAFT: "Brouillon", IN_PREPARATION: "En préparation", SCHEDULED: "Programmé",
     PUBLISHED: "Publié", UNPUBLISHED: "Dépublié", WITHDRAWN: "Retiré", ARCHIVED: "Archivé"
@@ -555,8 +555,86 @@
     $("#auditNext").disabled = state.auditPage * 30 >= state.auditTotal;
   }
 
+  async function loadUsers(page = 1) {
+    const q = $("#usersSearch").value.trim();
+    const params = new URLSearchParams({ page: String(page), limit: "25" });
+    if (q) params.set("q", q);
+    $("#usersRows").innerHTML = '<tr><td colspan="7" class="empty-cell">Chargement…</td></tr>';
+    const data = await api("/admin/users?" + params.toString());
+    state.usersPage = data.page || page;
+    state.usersTotal = Number(data.total || 0);
+    state.users = data.items || [];
+    renderUsers();
+  }
+
+  function renderUsers() {
+    $("#usersCount").textContent = state.usersTotal + " utilisateur(s)";
+    $("#usersPageInfo").textContent = "Page " + state.usersPage;
+    $("#usersPrev").disabled = state.usersPage <= 1;
+    $("#usersNext").disabled = state.usersPage * 25 >= state.usersTotal;
+    if (!state.users.length) {
+      $("#usersRows").innerHTML = '<tr><td colspan="7" class="empty-cell">Aucun utilisateur trouvé.</td></tr>';
+      return;
+    }
+    $("#usersRows").innerHTML = state.users.map((user) => {
+      const admin = user.admin;
+      const isSuper = admin?.role === "SUPER_ADMIN";
+      const roleLabel = admin?.isActive ? escapeHtml(admin.role) : (admin ? "Accès désactivé" : "Utilisateur");
+      const status = user.status === "ACTIVE" ? "Actif" : "Suspendu";
+      const actions = isSuper
+        ? '<span class="muted">Compte protégé</span>'
+        : `
+          <div class="user-actions">
+            <button class="row-action" data-user-status="${escapeHtml(user.id)}" data-next-status="${user.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE"}">${user.status === "ACTIVE" ? "Suspendre" : "Réactiver"}</button>
+            <select data-role-select="${escapeHtml(user.id)}" aria-label="Rôle administrateur">
+              <option value="ADMIN" ${admin?.role === "ADMIN" ? "selected" : ""}>ADMIN</option>
+              <option value="EDITOR" ${admin?.role === "EDITOR" ? "selected" : ""}>EDITOR</option>
+              <option value="MODERATOR" ${admin?.role === "MODERATOR" ? "selected" : ""}>MODERATOR</option>
+            </select>
+            <button class="row-action" data-user-role-save="${escapeHtml(user.id)}">Attribuer</button>
+            ${admin?.isActive ? `<button class="row-action danger-action" data-user-admin-revoke="${escapeHtml(user.id)}">Retirer les droits</button>` : ""}
+          </div>`;
+      return `<tr>
+        <td><strong class="content-name">${escapeHtml(user.displayName || "Sans nom")}</strong><span class="content-sub">${escapeHtml(user.email)}</span></td>
+        <td><span class="status-tag ${user.status === "ACTIVE" ? "published" : "withdrawn"}">${status}</span></td>
+        <td><span class="type-tag">${roleLabel}</span></td>
+        <td>${escapeHtml(formatDate(user.createdAt))}</td>
+        <td>${escapeHtml(formatDate(user.lastLoginAt))}</td>
+        <td>${Number(user._count?.sessions || 0)}</td>
+        <td>${actions}</td>
+      </tr>`;
+    }).join("");
+  }
+
+  async function setUserStatus(userId, status) {
+    const label = status === "SUSPENDED" ? "suspendre" : "réactiver";
+    if (!confirm("Confirmer : " + label + " ce compte ?")) return;
+    await api("/admin/users/" + encodeURIComponent(userId) + "/status", {
+      method: "PATCH", body: { status }
+    });
+    await loadUsers(state.usersPage);
+    toast(status === "SUSPENDED" ? "Compte suspendu et sessions révoquées." : "Compte réactivé.");
+  }
+
+  async function setUserAdminRole(userId) {
+    const select = document.querySelector('[data-role-select="' + CSS.escape(userId) + '"]');
+    if (!select) return;
+    await api("/admin/users/" + encodeURIComponent(userId) + "/admin-role", {
+      method: "PUT", body: { role: select.value }
+    });
+    await loadUsers(state.usersPage);
+    toast("Rôle administrateur mis à jour.");
+  }
+
+  async function revokeUserAdmin(userId) {
+    if (!confirm("Retirer les droits administrateur de ce compte ?")) return;
+    await api("/admin/users/" + encodeURIComponent(userId) + "/admin-role", { method: "DELETE" });
+    await loadUsers(state.usersPage);
+    toast("Droits administrateur retirés.");
+  }
+
   async function navigate(view) {
-    const titles = { overview: "Vue générale", catalog: "Catalogue", uploads: "Fichiers média", planning: "Programmation", notifications: "Notifications", withdrawals: "Retraits", audit: "Journal d’audit" };
+    const titles = { overview: "Vue générale", catalog: "Catalogue", uploads: "Fichiers média", planning: "Programmation", notifications: "Notifications", withdrawals: "Retraits", audit: "Journal d’audit", users: "Utilisateurs et accès" };
     $$(".nav-item").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
     $$(".view").forEach((section) => section.classList.toggle("active", section.id === "view-" + view));
     $("#pageTitle").textContent = titles[view] || "Administration";
@@ -566,7 +644,7 @@
       if (view === "catalog") await loadCatalog(1);
       if (view === "planning") await loadSchedules();
       if (view === "withdrawals") await loadWithdrawals();
-      if (view === "audit") await loadAuditLogs(1);
+      if (view === "audit") await loadAuditLogs(1);\n      if (view === "users") await loadUsers(1);
     } catch (error) { showNotice(error.message, true); }
   }
 
@@ -579,7 +657,7 @@
     });
     $$(".nav-item").forEach((button) => button.addEventListener("click", () => navigate(button.dataset.view)));
     document.addEventListener("click", (event) => {
-      const target = event.target.closest("[data-view],[data-action],[data-close-dialog],[data-open-content],[data-set-status],[data-set-version-status],[data-set-episode-status],[data-set-season-status],[data-primary-poster],[data-archive-poster],[data-restore-poster],[data-primary-trailer],[data-archive-trailer],[data-restore-trailer],[data-cancel-schedule],[data-cancel-withdrawal]");
+      const target = event.target.closest("[data-view],[data-action],[data-close-dialog],[data-open-content],[data-set-status],[data-set-version-status],[data-set-episode-status],[data-set-season-status],[data-primary-poster],[data-archive-poster],[data-restore-poster],[data-primary-trailer],[data-archive-trailer],[data-restore-trailer],[data-cancel-schedule],[data-cancel-withdrawal],[data-user-status],[data-user-role-save],[data-user-admin-revoke]");
       if (!target) return;
       if (target.dataset.view) navigate(target.dataset.view);
       if (target.dataset.action === "new-content") $("#contentDialog").showModal();
@@ -598,7 +676,7 @@
       if (target.dataset.cancelSchedule) {
         if (confirm("Annuler cette action programmée ?")) api("/admin/scheduled-publications/" + target.dataset.cancelSchedule, { method: "DELETE" }).then(loadSchedules).then(() => toast("Programmation annulée.")).catch((error) => toast(error.message, true));
       }
-      if (target.dataset.cancelWithdrawal) {
+      if (target.dataset.userStatus) setUserStatus(target.dataset.userStatus, target.dataset.nextStatus).catch((error) => toast(error.message, true));\n      if (target.dataset.userRoleSave) setUserAdminRole(target.dataset.userRoleSave).catch((error) => toast(error.message, true));\n      if (target.dataset.userAdminRevoke) revokeUserAdmin(target.dataset.userAdminRevoke).catch((error) => toast(error.message, true));\n      if (target.dataset.cancelWithdrawal) {
         if (confirm("Annuler ce retrait ?")) api("/admin/content-withdrawals/" + target.dataset.cancelWithdrawal, { method: "DELETE" }).then(loadWithdrawals).then(() => toast("Retrait annulé.")).catch((error) => toast(error.message, true));
       }
     });
@@ -628,7 +706,7 @@
     $("#notificationType").addEventListener("change", updateAudienceFields);
     $("#withdrawalForm").addEventListener("submit", (event) => createWithdrawal(event).catch((error) => toast(error.message, true)));
     $("#loadWithdrawals").addEventListener("click", () => loadWithdrawals().catch((error) => toast(error.message, true)));
-    $("#loadAuditLogs").addEventListener("click", () => loadAuditLogs(state.auditPage || 1).catch((error) => toast(error.message, true)));
+    $("#usersSearchButton").addEventListener("click", () => loadUsers(1).catch((error) => showNotice(error.message, true)));\n    $("#usersSearch").addEventListener("keydown", (event) => { if (event.key === "Enter") loadUsers(1).catch((error) => showNotice(error.message, true)); });\n    $("#usersPrev").addEventListener("click", () => loadUsers(Math.max(1, state.usersPage - 1)).catch((error) => toast(error.message, true)));\n    $("#usersNext").addEventListener("click", () => loadUsers(state.usersPage + 1).catch((error) => toast(error.message, true)));\n    $("#loadAuditLogs").addEventListener("click", () => loadAuditLogs(state.auditPage || 1).catch((error) => toast(error.message, true)));
     $("#auditPrev").addEventListener("click", () => loadAuditLogs(Math.max(1, (state.auditPage || 1) - 1)).catch((error) => toast(error.message, true)));
     $("#auditNext").addEventListener("click", () => loadAuditLogs((state.auditPage || 1) + 1).catch((error) => toast(error.message, true)));
   }
