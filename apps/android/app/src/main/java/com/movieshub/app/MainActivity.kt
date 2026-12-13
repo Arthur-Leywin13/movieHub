@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -148,6 +149,7 @@ class MainActivity : ComponentActivity() {
     private fun extractIncomingVideo(source: Intent?): Uri? {
         val incoming = source ?: return null
         if (incoming.action != Intent.ACTION_SEND && incoming.action != Intent.ACTION_VIEW) return null
+        if (incoming.action == Intent.ACTION_VIEW && incoming.data?.scheme == "moviehub" && incoming.data?.host == "receive") return incoming.data
         val mime = incoming.type ?: return null
         if (!mime.startsWith("video/") && mime != "application/octet-stream") return null
         if (incoming.action == Intent.ACTION_VIEW) return incoming.data
@@ -584,10 +586,17 @@ private fun MoviesHubApp(
     LaunchedEffect(incomingShareUri) {
         val uri = incomingShareUri
         if (uri != null) {
-            runCatching { importSharedVideo(context, uri) }
-                .onSuccess {
+            runCatching {
+                if (uri.scheme == "moviehub") receiveMovieHubTransfer(context, uri)
+                else listOf(importSharedVideo(context, uri))
+            }
+                .onSuccess { received ->
                     importedVideos = listSharedVideos(context)
-                    transferNotice = "Vidéo reçue : ${it.title}"
+                    transferNotice = if (uri.scheme == "moviehub") {
+                        "${received.size} vidéo(s) reçue(s) par transfert local."
+                    } else {
+                        "Vidéo reçue : ${received.firstOrNull()?.title ?: "fichier vidéo"}"
+                    }
                     screen = Screen.DOWNLOADS
                 }
                 .onFailure { transferNotice = it.message ?: "Réception impossible." }
@@ -2411,6 +2420,13 @@ private fun DownloadsScreen(
     val scope = rememberCoroutineScope()
     val workInfos by WorkManager.getInstance(context).getWorkInfosByTagLiveData(PrivateDownloadWorker.TAG).observeAsState(emptyList())
     var transferMode by remember { mutableStateOf<String?>(null) }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var localTransferServer by remember { mutableStateOf<LocalVideoTransferServer?>(null) }
+    var localTransferQr by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    DisposableEffect(localTransferServer) {
+        onDispose { localTransferServer?.close() }
+    }
     var localTransferMode by remember { mutableStateOf<String?>(null) }
     var localTransferFile by remember { mutableStateOf<SharedVideo?>(null) }
     var showCloudTransfer by remember { mutableStateOf(false) }
@@ -2420,8 +2436,81 @@ private fun DownloadsScreen(
         .toSortedMap()
     val seriesWorkIds = seriesEntries.map { it.info.id }.toSet()
     val standaloneWorkInfos = workInfos.filterNot { it.id in seriesWorkIds }
+    val selectableFiles = buildMap<String, Pair<File, String>> {
+        importedVideos.forEach { put(it.file.absolutePath, it.file to it.title) }
+        workInfos.filter { it.state == WorkInfo.State.SUCCEEDED }.forEach { info ->
+            val path = info.outputData.getString("filePath")
+            val file = path?.let(::File)
+            if (file?.isFile == true) {
+                put(file.absolutePath, file to (info.outputData.getString("title") ?: file.nameWithoutExtension))
+            }
+        }
+    }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Header("Téléchargements")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            MovieHubText("Téléchargements", color = UiColors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClick = {
+                if (selectionMode) selectedPaths = emptySet()
+                selectionMode = !selectionMode
+            }) {
+                MovieHubText(if (selectionMode) "Annuler" else "Sélectionner", color = UiColors.accent)
+            }
+        }
+        if (selectionMode) {
+            Card(colors = CardDefaults.cardColors(containerColor = UiColors.panel), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        MovieHubText("${selectedPaths.size} sélectionné(s)", color = UiColors.muted, modifier = Modifier.weight(1f))
+                        TextButton(
+                            enabled = selectedPaths.isNotEmpty(),
+                            onClick = {
+                                runCatching {
+                                    val files = selectedPaths.mapNotNull { selectableFiles[it] }
+                                    val server = LocalVideoTransferServer(files)
+                                    localTransferServer?.close()
+                                    localTransferServer = server
+                                    localTransferQr = createLocalTransferQr(server.uri)
+                                }.onFailure {
+                                    localTransferServer?.close()
+                                    localTransferServer = null
+                                    localTransferQr = null
+                                    onTransferError(it.message ?: "Transfert local impossible.")
+                                }
+                            }
+                        ) { MovieHubText("Créer le QR code", color = UiColors.accent) }
+                    }
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        selectableFiles.forEach { (path, entry) ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = path in selectedPaths,
+                                    onCheckedChange = { checked ->
+                                        selectedPaths = if (checked) selectedPaths + path else selectedPaths - path
+                                    },
+                                    colors = CheckboxDefaults.colors(checkedColor = UiColors.accent)
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    MovieHubText(entry.second, color = UiColors.text, maxLines = 1)
+                                    MovieHubText(
+                                        if (entry.first.length() > 0L) android.text.format.Formatter.formatShortFileSize(context, entry.first.length()) else "Fichier indisponible",
+                                        color = UiColors.muted,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    MovieHubText(
+                        "Les deux téléphones doivent être sur le même Wi-Fi. Garde cette fenêtre ouverte pendant le transfert.",
+                        color = UiColors.muted,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+        }
         MovieHubText("Ta bibliothèque hors connexion", color = UiColors.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 2.dp, vertical = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             listOf("Partager", "Recevoir").forEach { action ->
@@ -2609,6 +2698,46 @@ private fun DownloadsScreen(
                     }
                 }
             }
+        }
+        if (localTransferQr != null) {
+            AlertDialog(
+                onDismissRequest = {
+                    localTransferQr = null
+                    localTransferServer?.close()
+                    localTransferServer = null
+                },
+                title = { MovieHubText("Transfert direct MovieHub", color = UiColors.text, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Image(
+                            localTransferQr!!.asImageBitmap(),
+                            contentDescription = "QR code de transfert MovieHub",
+                            modifier = Modifier.fillMaxWidth().aspectRatio(1f)
+                        )
+                        MovieHubText(
+                            "Scanne ce QR avec l’appareil photo de l’autre téléphone. MovieHub doit être installé et les deux appareils doivent être connectés au même Wi-Fi.",
+                            color = UiColors.muted,
+                            fontSize = 12.sp
+                        )
+                        MovieHubText(
+                            "Ne ferme pas cette fenêtre avant la fin de la réception.",
+                            color = UiColors.accent,
+                            fontSize = 12.sp
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        localTransferQr = null
+                        localTransferServer?.close()
+                        localTransferServer = null
+                    }) { MovieHubText("Fermer", color = UiColors.accent) }
+                },
+                containerColor = UiColors.panel
+            )
         }
         if (transferMode != null) {
             Card(colors = CardDefaults.cardColors(containerColor = UiColors.panel), modifier = Modifier.fillMaxWidth()) {
