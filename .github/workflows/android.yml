@@ -7,7 +7,7 @@ on:
       - "apps/android/**"
       - ".github/workflows/android.yml"
   push:
-    branches: [main, feature/qr-local-transfer]
+    branches: [main, feature/qr-local-transfer, feature/netflix-downloads-bulk-selection]
     paths:
       - "apps/android/**"
       - ".github/workflows/android.yml"
