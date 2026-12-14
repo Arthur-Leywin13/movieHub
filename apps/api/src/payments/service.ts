@@ -195,6 +195,21 @@ export class SubscriptionPaymentService {
         where: { id: transaction.id },
         data: { status: 'REFUNDED', failureReason: 'payment_refunded' },
       });
+      if (transaction.subscriptionId) {
+        const otherPaidTransactions = await this.db.paymentTransaction.count({
+          where: {
+            subscriptionId: transaction.subscriptionId,
+            status: 'SUCCEEDED',
+            id: { not: transaction.id },
+          },
+        });
+        if (otherPaidTransactions === 0) {
+          await this.db.subscription.updateMany({
+            where: { id: transaction.subscriptionId, status: 'ACTIVE' },
+            data: { status: 'CANCELLED', cancelledAt: new Date() },
+          });
+        }
+      }
       return { status: 200, body: { received: true } };
     }
     if (event.status !== 'completed' || event.currency !== 'HTG' ||
