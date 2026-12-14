@@ -30,6 +30,7 @@ export type DownloadStatusName = 'STARTED' | 'COMPLETED' | 'FAILED' | 'CANCELED'
 export interface DownloadRecord {
   id: string;
   userId: string | null;
+  sessionId: string | null;
   videoAssetId: string;
   status: DownloadStatusName;
   sizeBytes: number | null;
