@@ -32,7 +32,7 @@ export function registerSubscriptionPaymentRoutes(
     }
     return {
       status: 201,
-      body: await deps.service.start(actor.userId, {
+      body: await deps.service.start(actor.userId, actor.sessionId, {
         plan: plan as PlanCode,
         paymentMethod: paymentMethod as 'moncash' | 'natcash',
         ...(typeof recipientUid === 'string' ? { recipientUid } : {}),
