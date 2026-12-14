@@ -140,7 +140,18 @@ if (process.env['DB_LIVE_TEST'] !== '1') {
     assert.ok(h1.stored && h2.stored && h1.history.id === h2.history.id && h2.history.completed);
     assert.equal((await svc.history(u.id, { page: 1, limit: 10 })).items.length, 1);
 
-    const dl = await svc.startDownload(u.id, versionId, { appVersion: '1.0.0' });
+    const downloadSession = await prisma.session.create({
+      data: {
+        userId: u.id,
+        refreshTokenHash: `live-download-${tag}`,
+        expiresAt: new Date(Date.now() + 60 * 60_000),
+        deviceName: 'Live test',
+        platform: 'WEB',
+        ipAddress: null,
+        userAgent: null,
+      },
+    });
+    const dl = await svc.startDownload(u.id, versionId, { appVersion: '1.0.0', sessionId: downloadSession.id });
     assert.match(dl.url, /^https:\/\/fake\.r2\/get\//);
     assert.equal((await svc.finishDownload(u.id, dl.downloadId, 'COMPLETED', null)).status, 'COMPLETED');
 
