@@ -5,7 +5,9 @@ export interface HttpRequest {
   /** En-têtes en minuscules (première valeur si répétés). */
   headers: Record<string, string | undefined>;
   /** Corps JSON déjà analysé (undefined si absent). */
-  body: unknown;\n  /** Octets exacts reçus, requis pour les signatures de webhooks. */\n  rawBody?: Buffer;
+  body: unknown;
+  /** Octets exacts reçus, requis pour les signatures de webhooks. */
+  rawBody?: Buffer;
   params: Record<string, string>;
   ip: string;
   requestId: string;
