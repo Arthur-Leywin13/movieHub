@@ -21,7 +21,7 @@ export class SubscriptionPaymentService {
     private readonly webhookSecret: string,
   ) {}
 
-  async start(userId: string, input: {
+  async start(userId: string, sessionId: string, input: {
     plan: PlanCode;
     paymentMethod: TranzakMethod;
     recipientUid?: string;
@@ -99,6 +99,7 @@ export class SubscriptionPaymentService {
           providerTransactionId: `pending:${reference}`,
           reference,
           purchaserUserId: purchaser.id,
+          purchaserSessionId: sessionId,
           recipientUserId: recipientId,
           subscriptionPlan: input.plan,
           paymentMethod: input.paymentMethod,
@@ -236,6 +237,9 @@ export class SubscriptionPaymentService {
     }
     await this.subscriptions.activateFromVerifiedPayment({
       userId: transaction.recipientUserId,
+      ...(transaction.purchaserUserId === transaction.recipientUserId && transaction.purchaserSessionId
+        ? { sessionId: transaction.purchaserSessionId }
+        : {}),
       rejectIfActive: transaction.purchaserUserId !== transaction.recipientUserId,
       plan: transaction.subscriptionPlan,
       provider: PROVIDER,
