@@ -36,8 +36,9 @@ async function readJson(req: IncomingMessage, maxBytes: number): Promise<{ body:
   if (!type.toLowerCase().includes('application/json')) {
     throw new AppError('VALIDATION_ERROR', 415, 'Content-Type application/json requis');
   }
+  const rawBody = Buffer.concat(chunks);
   try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    return { body: JSON.parse(rawBody.toString('utf8')), rawBody };
   } catch {
     throw new ValidationError('JSON invalide');
   }
@@ -93,7 +94,8 @@ export function createHttpServer(opts: ServerOptions): Server {
           path: url.pathname,
           query: url.searchParams,
           headers: flat,
-          body,
+          body: parsed.body,
+          rawBody: parsed.rawBody,
           params: match.params,
           ip,
           requestId,
