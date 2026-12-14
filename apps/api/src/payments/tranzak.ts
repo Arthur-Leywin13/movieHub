@@ -113,6 +113,26 @@ export class TranzakClient {
     };
   }
 
+  async retrieveByReference(reference: string): Promise<TranzakPayment> {
+    if (!/^MH-[A-F0-9]{32}$/.test(reference)) throw new Error('Référence de paiement MoviesHub invalide');
+    const envelope = await this.call(`/payments/reference/${encodeURIComponent(reference)}`);
+    const payload = object(envelope['data'] ?? envelope);
+    if (typeof payload['transaction_id'] !== 'string' ||
+        typeof payload['amount'] !== 'string' ||
+        typeof payload['currency'] !== 'string' ||
+        typeof payload['status'] !== 'string') {
+      throw new Error('Réponse de recherche Tranzak incomplète');
+    }
+    return {
+      transaction_id: payload['transaction_id'],
+      amount: payload['amount'],
+      currency: payload['currency'],
+      status: payload['status'],
+      ...(typeof payload['payment_url'] === 'string' ? { payment_url: payload['payment_url'] } : {}),
+      ...(typeof payload['reference'] === 'string' ? { reference: payload['reference'] } : {}),
+    };
+  }
+
   async retrievePayment(transactionId: string): Promise<TranzakPayment> {
     if (!/^\d{5,30}$/.test(transactionId)) throw new Error('Identifiant de transaction Tranzak invalide');
     const envelope = await this.call(`/payments/${encodeURIComponent(transactionId)}`);
