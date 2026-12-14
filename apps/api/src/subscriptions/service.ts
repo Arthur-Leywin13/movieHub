@@ -109,6 +109,35 @@ export class SubscriptionService {
     return this.summary(userId, sessionId);
   }
 
+  /** UID public du compte connecté : jamais l'UUID interne. */
+  async accountUid(userId: string): Promise<{ uid: string }> {
+    const user = await this.db.user.findUnique({ where: { id: userId }, select: { uid: true } });
+    if (!user) throw new NotFoundError('Compte introuvable');
+    return { uid: user.uid };
+  }
+
+  /**
+   * Prévalidation d'un cadeau : aucun paiement ne doit être créé avant ce contrôle.
+   * Le bénéficiaire doit exister, être actif et ne posséder aucun abonnement actif.
+   */
+  async validateGiftRecipient(recipientUid: string, purchaserUserId: string) {
+    const normalizedUid = recipientUid.trim().toUpperCase();
+    if (!normalizedUid || normalizedUid.length > 64) throw new ValidationError('UID invalide');
+    const recipient = await this.db.user.findUnique({
+      where: { uid: normalizedUid },
+      select: { id: true, uid: true, displayName: true, status: true },
+    });
+    if (!recipient || recipient.status !== 'ACTIVE') throw new NotFoundError('Aucun compte actif ne correspond à cet UID');
+    if (recipient.id === purchaserUserId) throw new ValidationError('Vous ne pouvez pas vous offrir un abonnement à vous-même');
+    const now = this.now();
+    const active = await this.db.subscription.findFirst({
+      where: { userId: recipient.id, status: 'ACTIVE', expiresAt: { gt: now } },
+      select: { id: true },
+    });
+    if (active) throw new ConflictError('Cet utilisateur possède déjà un abonnement actif. Le cadeau est refusé et aucun paiement ne doit être lancé.');
+    return { recipient: { uid: recipient.uid, displayName: recipient.displayName }, eligible: true as const };
+  }
+
   async activateFromVerifiedPayment(input: {
     userId: string;
     sessionId: string;
