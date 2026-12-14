@@ -147,7 +147,7 @@ export class SubscriptionPaymentService {
     } catch (error) {
       await this.db.paymentTransaction.update({
         where: { id: transaction.id },
-        data: { status: 'FAILED', failureReason: error instanceof Error ? error.message.slice(0, 250) : 'provider_error' },
+        data: { status: 'PENDING', failureReason: 'provider_outcome_unknown' },
       });
       throw error;
     }
