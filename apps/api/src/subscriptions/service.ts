@@ -121,10 +121,10 @@ export class SubscriptionService {
    * Le bénéficiaire doit exister, être actif et ne posséder aucun abonnement actif.
    */
   async validateGiftRecipient(recipientUid: string, purchaserUserId: string) {
-    const normalizedUid = recipientUid.trim().toUpperCase();
+    const normalizedUid = recipientUid.trim();
     if (!normalizedUid || normalizedUid.length > 64) throw new ValidationError('UID invalide');
-    const recipient = await this.db.user.findUnique({
-      where: { uid: normalizedUid },
+    const recipient = await this.db.user.findFirst({
+      where: { uid: { equals: normalizedUid, mode: 'insensitive' } },
       select: { id: true, uid: true, displayName: true, status: true },
     });
     if (!recipient || recipient.status !== 'ACTIVE') throw new NotFoundError('Aucun compte actif ne correspond à cet UID');
