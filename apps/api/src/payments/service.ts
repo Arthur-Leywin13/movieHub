@@ -55,11 +55,7 @@ export class SubscriptionPaymentService {
       recipientUid = (await this.db.user.findUniqueOrThrow({
         where: { id: purchaser.id }, select: { uid: true },
       })).uid;
-      const active = await this.db.subscription.findFirst({
-        where: { userId: purchaser.id, status: 'ACTIVE', expiresAt: { gt: new Date() } },
-        select: { id: true },
-      });
-      if (active) throw new ConflictError('Vous possédez déjà un abonnement actif. Gérez votre abonnement actuel avant un nouvel achat.');
+      // Existing subscribers may renew or change their own plan; gift recipients are checked strictly below.
     }
 
     const reference = `MH-${randomUUID().replaceAll('-', '').toUpperCase()}`;
