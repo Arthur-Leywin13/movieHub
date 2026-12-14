@@ -28,7 +28,7 @@ import { ScheduledPublicationService } from './scheduler/service.ts';
 import { NotificationService } from './notifications/service.ts';
 import { ContentWithdrawalService } from './withdrawals/service.ts';
 import { PostgresRateLimiter } from './infra/postgres-rate-limiter.ts';
-import { SubscriptionService } from './subscriptions/service.ts';
+import { SubscriptionService } from './subscriptions/service.ts';\nimport { TranzakClient } from './payments/tranzak.ts';\nimport { SubscriptionPaymentService } from './payments/service.ts';
 
 async function main(): Promise<void> {
   let env;
@@ -114,7 +114,7 @@ async function main(): Promise<void> {
   const notifications = new NotificationService({ prisma });
   const contentWithdrawals = new ContentWithdrawalService({ prisma });
   const auditLogs = new AuditLogService({ prisma });
-  const subscriptions = new SubscriptionService(prisma);
+  const subscriptions = new SubscriptionService(prisma);\n  const subscriptionPayments = env.tranzak.apiKey && env.tranzak.webhookSecret\n    ? new SubscriptionPaymentService(prisma, subscriptions, new TranzakClient(env.tranzak.apiKey), env.tranzak.webhookSecret)\n    : undefined;
 
   const router = buildApp({
     auth,
