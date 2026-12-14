@@ -30,6 +30,7 @@ export type DownloadStatusName = 'STARTED' | 'COMPLETED' | 'FAILED' | 'CANCELED'
 export interface DownloadRecord {
   id: string;
   userId: string | null;
+  sessionId: string | null;
   videoAssetId: string;
   status: DownloadStatusName;
   sizeBytes: number | null;
@@ -73,7 +74,8 @@ export interface UserDataRepo {
   addSearch(userId: string, query: string): Promise<void>;
   listSearches(userId: string, limit: number): Promise<string[]>;
   clearSearches(userId: string): Promise<void>;
-  createDownload(d: { userId: string; videoAssetId: string; sizeBytes: number | null; appVersion: string | null }): Promise<DownloadRecord>;
+  countActiveDownloads(sessionId: string): Promise<number>;
+  createDownload(d: { userId: string; sessionId: string; videoAssetId: string; sizeBytes: number | null; appVersion: string | null }): Promise<DownloadRecord>;
   getDownload(id: string): Promise<DownloadRecord | null>;
   finishDownload(id: string, status: Exclude<DownloadStatusName, 'STARTED'>, failureReason: string | null, at: Date): Promise<DownloadRecord>;
   /** Incrémente le compteur du jour (AAAA-MM-JJ). */

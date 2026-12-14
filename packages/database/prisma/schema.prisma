@@ -180,6 +180,18 @@ enum EntitlementSource {
   TOKEN_PLAN
 }
 
+enum SubscriptionPlan {
+  BASIC
+  INTERMEDIATE
+  ULTRA
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
 enum TokenReason {
   REWARDED_AD
   PROMO_CODE
@@ -263,6 +275,8 @@ enum SanctionType {
 
 model User {
   id                   String     @id @default(uuid()) @db.Uuid
+  /// Identifiant public partageable, distinct de l’UUID interne.
+  uid                  String     @unique @default(cuid())
   /// Toujours stocké en minuscules (normalisé par l'API).
   email                String     @unique
   emailVerifiedAt      DateTime?
@@ -298,6 +312,7 @@ model User {
   targetedNotifications  Notification[]
   donations              Donation[]
   adFreeEntitlements     AdFreeEntitlement[]
+  subscriptions          Subscription[]
   tokenWallet            TokenWallet?
   tokenTransactions      TokenTransaction[]
   rewardedAdViews        RewardedAdView[]
@@ -328,6 +343,8 @@ model Session {
   createdAt        DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscriptionDevices SubscriptionDevice[]
+  downloads DownloadMetadata[]
 
   @@index([userId, revokedAt])
   @@index([previousRefreshTokenHash])
@@ -803,6 +820,7 @@ model SearchHistory {
 model DownloadMetadata {
   id            String         @id @default(uuid()) @db.Uuid
   userId        String?        @db.Uuid
+  sessionId     String?        @db.Uuid
   videoAssetId  String         @db.Uuid
   status        DownloadStatus @default(STARTED)
   sizeBytes     BigInt?
@@ -812,10 +830,12 @@ model DownloadMetadata {
   completedAt   DateTime?
 
   user       User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  session    Session?   @relation(fields: [sessionId], references: [id], onDelete: SetNull)
   videoAsset VideoAsset @relation(fields: [videoAssetId], references: [id], onDelete: Restrict)
 
   @@index([videoAssetId, status])
   @@index([userId, startedAt])
+  @@index([sessionId, status])
 }
 
 /// Compteurs quotidiens agrégés, base du calcul dynamique des tendances.
@@ -942,7 +962,8 @@ model Donation {
 /// verifiedAt n'est renseigné qu'après confirmation serveur (webhook signé / API prestataire).
 model PaymentTransaction {
   id                    String        @id @default(uuid()) @db.Uuid
-  donationId            String        @db.Uuid
+  donationId            String?       @db.Uuid
+  subscriptionId        String?       @db.Uuid
   /// Code du prestataire (chaîne libre : prestataires encore à valider pour Haïti).
   provider              String
   providerTransactionId String
@@ -955,7 +976,8 @@ model PaymentTransaction {
   createdAt             DateTime      @default(now())
   updatedAt             DateTime      @updatedAt
 
-  donation          Donation           @relation(fields: [donationId], references: [id], onDelete: Restrict)
+  donation          Donation?          @relation(fields: [donationId], references: [id], onDelete: Restrict)
+  subscription      Subscription?      @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
   adFreeEntitlement AdFreeEntitlement?
 
   @@unique([provider, providerTransactionId])
@@ -1005,6 +1027,39 @@ model AdFreeEntitlement {
   grantedByAdmin    Admin?              @relation(fields: [grantedByAdminId], references: [id], onDelete: SetNull)
 
   @@index([userId, status, expiresAt])
+}
+
+/// Abonnement mensuel Premium. Les droits sont toujours vérifiés côté serveur.
+model Subscription {
+  id        String             @id @default(uuid()) @db.Uuid
+  userId    String             @db.Uuid
+  plan      SubscriptionPlan
+  status    SubscriptionStatus @default(ACTIVE)
+  startedAt DateTime           @default(now())
+  expiresAt DateTime
+  cancelledAt DateTime?
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  user         User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  devices      SubscriptionDevice[]
+  transactions PaymentTransaction[]
+
+  @@index([userId, status, expiresAt])
+}
+
+/// Une session précise (et non le compte entier) reçoit les avantages de l'abonnement.
+model SubscriptionDevice {
+  id             String   @id @default(uuid()) @db.Uuid
+  subscriptionId String   @db.Uuid
+  sessionId      String   @db.Uuid
+  addedAt        DateTime @default(now())
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  session      Session      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([subscriptionId, sessionId])
+  @@index([sessionId])
 }
 
 // ============================================================================

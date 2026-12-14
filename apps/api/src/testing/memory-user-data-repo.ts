@@ -96,7 +96,11 @@ export class MemoryUserDataRepo implements UserDataRepo {
     this.searches.delete(userId);
   }
 
-  async createDownload(d: { userId: string; videoAssetId: string; sizeBytes: number | null; appVersion: string | null }): Promise<DownloadRecord> {
+  countActiveDownloads(sessionId: string): Promise<number> {
+    return Promise.resolve([...this.downloads.values()].filter((d) => d.sessionId === sessionId && d.status === 'STARTED').length);
+  }
+
+  async createDownload(d: { userId: string; sessionId: string; videoAssetId: string; sizeBytes: number | null; appVersion: string | null }): Promise<DownloadRecord> {
     const rec: DownloadRecord = { id: randomUUID(), ...d, status: 'STARTED', failureReason: null, startedAt: new Date(), completedAt: null };
     this.downloads.set(rec.id, rec);
     return rec;

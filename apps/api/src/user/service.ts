@@ -198,14 +198,18 @@ export class UserDataService {
   }
 
   /** Lien de téléchargement temporaire (R2 signé). Le fichier téléchargé reste ensuite sur l'appareil. */
-  async startDownload(userId: string, versionId: string, opts: { appVersion?: string | null } = {}) {
+  async startDownload(userId: string, versionId: string, opts: { appVersion?: string | null; maxConcurrentDownloads?: number; sessionId: string }) {
     const ch = await this.visibleChain(versionId);
     this.downloadLimiter.assert(userId);
+    const maxConcurrent = opts.maxConcurrentDownloads ?? Number.MAX_SAFE_INTEGER;
+    if (await this.repo.countActiveDownloads(opts.sessionId) >= maxConcurrent) {
+      throw new ConflictError('Limite de téléchargements simultanés atteinte sur cet appareil');
+    }
     const langs = [...ch.version.audioTracks].sort((a, b) => a.streamIndex - b.streamIndex).map((t) => t.languageCode).join('+');
     const ext = /\.([a-z0-9]{1,5})$/i.exec(ch.objectKey)?.[1] ?? 'mkv';
     const episode = ch.episode && ch.season ? ` S${String(ch.season.number).padStart(2, '0')}E${String(ch.episode.number).padStart(2, '0')}` : '';
     const filename = `${safeName(ch.content.title)}${episode}${langs ? ` [${langs}]` : ''}.${ext}`;
-    const rec = await this.repo.createDownload({ userId, videoAssetId: versionId, sizeBytes: ch.version.sizeBytes, appVersion: opts.appVersion?.slice(0, 40) ?? null });
+    const rec = await this.repo.createDownload({ userId, sessionId: opts.sessionId, videoAssetId: versionId, sizeBytes: ch.version.sizeBytes, appVersion: opts.appVersion?.slice(0, 40) ?? null });
     await this.bump(ch.content.id, 'downloads');
     return {
       downloadId: rec.id, url: await this.signer.presignGet(ch.objectKey, this.ttl, { downloadName: filename }), expiresInSeconds: this.ttl,
