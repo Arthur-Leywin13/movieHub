@@ -7,6 +7,17 @@ import type { SubscriptionService } from './service.ts';
 
 export function registerSubscriptionRoutes(router: Router, deps: { service: SubscriptionService; actors: ActorResolver }): void {
   const on = (method: string, path: string, handler: Handler): void => void router.add(method, path, handler);
+  on('GET', '/me/uid', async (req) => {
+    const actor = await deps.actors.user(req);
+    return { status: 200, body: await deps.service.accountUid(actor.userId) };
+  });
+  on('POST', '/me/subscription/gifts/validate', async (req) => {
+    const actor = await deps.actors.user(req);
+    const body = asObject(req.body);
+    const recipientUid = body['recipientUid'];
+    if (typeof recipientUid !== 'string') throw new ValidationError('recipientUid est obligatoire');
+    return { status: 200, body: await deps.service.validateGiftRecipient(recipientUid, actor.userId) };
+  });
   on('GET', '/me/subscription', async (req) => {
     const actor = await deps.actors.user(req);
     return { status: 200, body: await deps.service.summary(actor.userId, actor.sessionId) };
