@@ -342,6 +342,7 @@ model Session {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   subscriptionDevices SubscriptionDevice[]
+  downloads DownloadMetadata[]
 
   @@index([userId, revokedAt])
   @@index([previousRefreshTokenHash])
@@ -817,6 +818,7 @@ model SearchHistory {
 model DownloadMetadata {
   id            String         @id @default(uuid()) @db.Uuid
   userId        String?        @db.Uuid
+  sessionId     String?        @db.Uuid
   videoAssetId  String         @db.Uuid
   status        DownloadStatus @default(STARTED)
   sizeBytes     BigInt?
@@ -826,10 +828,12 @@ model DownloadMetadata {
   completedAt   DateTime?
 
   user       User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  session    Session?   @relation(fields: [sessionId], references: [id], onDelete: SetNull)
   videoAsset VideoAsset @relation(fields: [videoAssetId], references: [id], onDelete: Restrict)
 
   @@index([videoAssetId, status])
   @@index([userId, startedAt])
+  @@index([sessionId, status])
 }
 
 /// Compteurs quotidiens agrégés, base du calcul dynamique des tendances.
