@@ -140,7 +140,8 @@ export class SubscriptionService {
 
   async activateFromVerifiedPayment(input: {
     userId: string;
-    sessionId: string;
+    sessionId?: string;
+    rejectIfActive?: boolean;
     plan: PlanCode;
     provider: string;
     providerTransactionId: string;
@@ -166,14 +167,19 @@ export class SubscriptionService {
     }
 
     const now = this.now();
-    const active = await this.db.subscription.findFirst({
-      where: { userId: input.userId, status: 'ACTIVE', expiresAt: { gt: now } },
-      orderBy: { expiresAt: 'desc' },
-    });
-    const samePlan = active?.plan === input.plan;
-    const start = samePlan && active ? active.expiresAt : now;
-    const expiresAt = addCalendarMonth(start);
     return this.db.$transaction(async (tx) => {
+      // Serialize purchases for the same beneficiary to prevent concurrent gifts.
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${input.userId}::uuid FOR UPDATE`;
+      const active = await tx.subscription.findFirst({
+        where: { userId: input.userId, status: 'ACTIVE', expiresAt: { gt: now } },
+        orderBy: { expiresAt: 'desc' },
+      });
+      if (input.rejectIfActive && active) {
+        throw new ConflictError('Cet utilisateur possède déjà un abonnement actif. Le cadeau ne peut pas être activé.');
+      }
+      const samePlan = active?.plan === input.plan;
+      const start = samePlan && active ? active.expiresAt : now;
+      const expiresAt = addCalendarMonth(start);
       if (active && !samePlan) {
         await tx.subscription.update({ where: { id: active.id }, data: { status: 'CANCELLED', cancelledAt: now } });
       }
