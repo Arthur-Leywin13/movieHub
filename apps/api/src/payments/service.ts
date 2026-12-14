@@ -62,31 +62,55 @@ export class SubscriptionPaymentService {
       if (active) throw new ConflictError('Vous possédez déjà un abonnement actif. Gérez votre abonnement actuel avant un nouvel achat.');
     }
 
-    // Recheck immediately before creating the external payment: a gift must never be charged
-    // if the beneficiary already has an active subscription.
-    if (recipientId !== purchaser.id) {
-      const active = await this.db.subscription.findFirst({
-        where: { userId: recipientId, status: 'ACTIVE', expiresAt: { gt: new Date() } },
-        select: { id: true },
-      });
-      if (active) throw new ConflictError('Cet utilisateur possède déjà un abonnement actif. Aucun paiement n’a été lancé.');
-    }
-
     const reference = `MH-${randomUUID().replaceAll('-', '').toUpperCase()}`;
     const amountMinor = config.priceGdes * 100;
-    const transaction = await this.db.paymentTransaction.create({
-      data: {
-        provider: PROVIDER,
-        providerTransactionId: `pending:${reference}`,
-        reference,
-        purchaserUserId: purchaser.id,
-        recipientUserId: recipientId,
-        subscriptionPlan: input.plan,
-        paymentMethod: input.paymentMethod,
-        status: 'PENDING',
-        amountMinor,
-        currency: 'HTG',
-      },
+    const transaction = await this.db.$transaction(async (tx) => {
+      // Serialize checkout creation for a beneficiary; a gift blocks self-purchase briefly
+      // until it succeeds/fails or its 15-minute pending window expires.
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${recipientId}::uuid FOR UPDATE`;
+      const now = new Date();
+      if (recipientId !== purchaser.id) {
+        const active = await tx.subscription.findFirst({
+          where: { userId: recipientId, status: 'ACTIVE', expiresAt: { gt: now } },
+          select: { id: true },
+        });
+        if (active) throw new ConflictError('Cet utilisateur possède déjà un abonnement actif. Aucun paiement n’a été lancé.');
+        const pendingGift = await tx.paymentTransaction.findFirst({
+          where: {
+            recipientUserId: recipientId,
+            purchaserUserId: { not: recipientId },
+            status: 'PENDING',
+            createdAt: { gt: new Date(now.getTime() - 15 * 60_000) },
+          },
+          select: { id: true },
+        });
+        if (pendingGift) throw new ConflictError('Un cadeau Premium est déjà en attente pour cet utilisateur. Réessayez plus tard.');
+      } else {
+        const pendingGift = await tx.paymentTransaction.findFirst({
+          where: {
+            recipientUserId: recipientId,
+            purchaserUserId: { not: recipientId },
+            status: 'PENDING',
+            createdAt: { gt: new Date(now.getTime() - 15 * 60_000) },
+          },
+          select: { id: true },
+        });
+        if (pendingGift) throw new ConflictError('Un cadeau Premium est en attente pour votre compte. Attendez sa confirmation avant un autre achat.');
+      }
+      return tx.paymentTransaction.create({
+        data: {
+          provider: PROVIDER,
+          providerTransactionId: `pending:${reference}`,
+          reference,
+          purchaserUserId: purchaser.id,
+          recipientUserId: recipientId,
+          subscriptionPlan: input.plan,
+          paymentMethod: input.paymentMethod,
+          status: 'PENDING',
+          amountMinor,
+          currency: 'HTG',
+        },
+      });
     });
 
     try {
