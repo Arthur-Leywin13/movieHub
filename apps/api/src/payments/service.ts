@@ -14,12 +14,17 @@ import {
 const PROVIDER = 'TRANZAK';
 
 export class SubscriptionPaymentService {
-  constructor(
-    private readonly db: PrismaClient,
-    private readonly subscriptions: SubscriptionService,
-    private readonly tranzak: TranzakClient,
-    private readonly webhookSecret: string,
-  ) {}
+  private readonly db: PrismaClient;
+  private readonly subscriptions: SubscriptionService;
+  private readonly tranzak: TranzakClient;
+  private readonly webhookSecret: string;
+
+  constructor(db: PrismaClient, subscriptions: SubscriptionService, tranzak: TranzakClient, webhookSecret: string) {
+    this.db = db;
+    this.subscriptions = subscriptions;
+    this.tranzak = tranzak;
+    this.webhookSecret = webhookSecret;
+  }
 
   async start(userId: string, sessionId: string, input: {
     plan: PlanCode;
