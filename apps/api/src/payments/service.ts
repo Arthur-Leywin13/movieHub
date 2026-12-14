@@ -159,6 +159,66 @@ export class SubscriptionPaymentService {
     }
   }
 
+  async purchaseStatus(userId: string, reference: string) {
+    const transaction = await this.db.paymentTransaction.findFirst({
+      where: { reference, purchaserUserId: userId, provider: PROVIDER },
+      include: { recipient: { select: { uid: true, displayName: true } } },
+    });
+    if (!transaction) throw new NotFoundError('Achat Premium introuvable');
+
+    if (transaction.status === 'PENDING') {
+      const payment = transaction.providerTransactionId.startsWith('pending:')
+        ? await this.tranzak.retrieveByReference(reference)
+        : await this.tranzak.retrievePayment(transaction.providerTransactionId);
+      if (payment.reference !== reference || payment.currency !== transaction.currency ||
+          amountToMinor(payment.amount) !== transaction.amountMinor) {
+        throw new ConflictError('Les informations du paiement Tranzak ne correspondent pas à cette commande');
+      }
+      await this.db.paymentTransaction.update({
+        where: { id: transaction.id },
+        data: {
+          providerTransactionId: payment.transaction_id,
+          ...(payment.payment_url ? { paymentUrl: payment.payment_url } : {}),
+        },
+      });
+      if (payment.status === 'failed') {
+        await this.db.paymentTransaction.update({
+          where: { id: transaction.id },
+          data: { status: 'FAILED', failureReason: 'payment_failed' },
+        });
+      } else if (payment.status === 'completed') {
+        if (!transaction.recipientUserId || !transaction.subscriptionPlan) {
+          throw new ConflictError('Données de commande Premium manquantes');
+        }
+        await this.subscriptions.activateFromVerifiedPayment({
+          userId: transaction.recipientUserId,
+          ...(transaction.purchaserUserId === transaction.recipientUserId && transaction.purchaserSessionId
+            ? { sessionId: transaction.purchaserSessionId }
+            : {}),
+          rejectIfActive: transaction.purchaserUserId !== transaction.recipientUserId,
+          plan: transaction.subscriptionPlan,
+          provider: PROVIDER,
+          providerTransactionId: payment.transaction_id,
+          amountMinor: transaction.amountMinor,
+          currency: 'HTG',
+        });
+      }
+    }
+
+    const latest = await this.db.paymentTransaction.findUniqueOrThrow({ where: { id: transaction.id } });
+    return {
+      reference: latest.reference,
+      status: latest.status,
+      plan: latest.subscriptionPlan,
+      amountMinor: latest.amountMinor,
+      currency: latest.currency,
+      paymentUrl: latest.paymentUrl,
+      recipient: transaction.recipient
+        ? { uid: transaction.recipient.uid, displayName: transaction.recipient.displayName }
+        : null,
+    };
+  }
+
   async handleWebhook(rawBody: Buffer, signature: string) {
     if (!verifyTranzakSignature(rawBody, signature, this.webhookSecret)) {
       return { status: 401, body: { error: 'invalid_signature' } };
