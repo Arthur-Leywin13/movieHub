@@ -170,6 +170,13 @@ export class SubscriptionService {
     return this.db.$transaction(async (tx) => {
       // Serialize purchases for the same beneficiary to prevent concurrent gifts.
       await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${input.userId}::uuid FOR UPDATE`;
+      const currentPayment = await tx.paymentTransaction.findUnique({
+        where: { provider_providerTransactionId: { provider: input.provider, providerTransactionId: input.providerTransactionId } },
+        include: { subscription: true },
+      });
+      if (currentPayment?.status === 'SUCCEEDED' && currentPayment.verifiedAt && currentPayment.subscription) {
+        return currentPayment.subscription;
+      }
       const active = await tx.subscription.findFirst({
         where: { userId: input.userId, status: 'ACTIVE', expiresAt: { gt: now } },
         orderBy: { expiresAt: 'desc' },
@@ -195,9 +202,9 @@ export class SubscriptionService {
               ...(input.sessionId ? { devices: { create: { sessionId: input.sessionId } } } : {}),
             },
           });
-      if (existing) {
+      if (currentPayment ?? existing) {
         await tx.paymentTransaction.update({
-          where: { id: existing.id },
+          where: { id: (currentPayment ?? existing)!.id },
           data: { subscriptionId: subscription.id, status: 'SUCCEEDED', verifiedAt: now },
         });
       } else {
