@@ -313,6 +313,8 @@ model User {
   donations              Donation[]
   adFreeEntitlements     AdFreeEntitlement[]
   subscriptions          Subscription[]
+  paymentsMade           PaymentTransaction[] @relation("PaymentPurchaser")
+  paymentsReceived       PaymentTransaction[] @relation("PaymentRecipient")
   tokenWallet            TokenWallet?
   tokenTransactions      TokenTransaction[]
   rewardedAdViews        RewardedAdView[]
@@ -967,6 +969,13 @@ model PaymentTransaction {
   /// Code du prestataire (chaîne libre : prestataires encore à valider pour Haïti).
   provider              String
   providerTransactionId String
+  /// Référence interne utilisée pour rapprocher une commande si l'appel provider expire.
+  reference             String?       @unique
+  paymentUrl            String?
+  paymentMethod         String?
+  purchaserUserId       String?       @db.Uuid
+  recipientUserId       String?       @db.Uuid
+  subscriptionPlan      SubscriptionPlan?
   status                PaymentStatus @default(PENDING)
   amountMinor           Int
   currency              String        @db.VarChar(3)
@@ -978,6 +987,8 @@ model PaymentTransaction {
 
   donation          Donation?          @relation(fields: [donationId], references: [id], onDelete: Restrict)
   subscription      Subscription?      @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  purchaser         User?              @relation("PaymentPurchaser", fields: [purchaserUserId], references: [id], onDelete: SetNull)
+  recipient         User?              @relation("PaymentRecipient", fields: [recipientUserId], references: [id], onDelete: SetNull)
   adFreeEntitlement AdFreeEntitlement?
 
   @@unique([provider, providerTransactionId])
