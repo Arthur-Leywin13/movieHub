@@ -432,7 +432,7 @@
     await api("/admin/contents/" + state.currentContent.content.id + "/posters", {
       method: "POST", body: { mediaFileId, kind: values.kind, makePrimary: form.elements.makePrimary.checked }
     });
-    toast("Affiche associée.");
+    toast("SUCCÈS — Image envoyée et associée à la fiche. Elle sera visible lorsque le contenu sera publié.");
     await openContent(state.currentContent.content.id);
   }
 
@@ -449,7 +449,7 @@
       makePrimary: form.elements.makePrimary.checked
     };
     await api("/admin/contents/" + state.currentContent.content.id + "/trailers", { method: "POST", body: payload });
-    toast("Bande-annonce associée.");
+    toast("SUCCÈS — Bande-annonce envoyée et associée à la fiche.");
     await openContent(state.currentContent.content.id);
   }
 
@@ -668,7 +668,7 @@
       const form = event.target;
       const handlers = { editContent: editContent, seasonForm: createSeason, versionForm: createVersion, posterForm: createPoster, trailerForm: createTrailer };
       if (form.id === "editContentForm") handlers.editContent(event).catch((error) => toast(error.message, true));
-      else if (form.id && handlers[form.id]) handlers[form.id](event).catch((error) => toast(error.message, true));
+      else if (form.id && handlers[form.id]) handlers[form.id](event).catch((error) => toast((form.id === "posterForm" ? "ÉCHEC — Image non publiée : " : form.id === "trailerForm" ? "ÉCHEC — Bande-annonce non publiée : " : "") + error.message, true));
       else if (form.classList.contains("episode-form")) createEpisode(event).catch((error) => toast(error.message, true));
       else if (form.classList.contains("episode-version-form")) createEpisodeVersion(event).catch((error) => toast(error.message, true));
     });
