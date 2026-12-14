@@ -156,11 +156,13 @@ export class SubscriptionService {
       where: { provider_providerTransactionId: { provider: input.provider, providerTransactionId: input.providerTransactionId } },
       include: { subscription: true },
     });
-    if (existing) {
-      if (existing.status !== 'SUCCEEDED' || !existing.verifiedAt || !existing.subscription) {
-        throw new ConflictError('Cette transaction existe déjà sans abonnement confirmé');
-      }
+    if (existing?.status === 'SUCCEEDED' && existing.verifiedAt && existing.subscription) {
       return existing.subscription;
+    }
+    if (existing && (existing.status !== 'PENDING' || existing.subscriptionPlan !== input.plan ||
+      existing.recipientUserId !== input.userId || existing.amountMinor !== input.amountMinor ||
+      existing.currency !== input.currency)) {
+      throw new ConflictError('Cette transaction ne correspond pas à cet achat Premium');
     }
 
     const now = this.now();
@@ -184,21 +186,31 @@ export class SubscriptionService {
               status: 'ACTIVE',
               startedAt: now,
               expiresAt,
-              devices: { create: { sessionId: input.sessionId } },
+              ...(input.sessionId ? { devices: { create: { sessionId: input.sessionId } } } : {}),
             },
           });
-      await tx.paymentTransaction.create({
-        data: {
-          donationId: null,
-          subscriptionId: subscription.id,
-          provider: input.provider,
-          providerTransactionId: input.providerTransactionId,
-          status: 'SUCCEEDED',
-          amountMinor: input.amountMinor,
-          currency: input.currency,
-          verifiedAt: now,
-        },
-      });
+      if (existing) {
+        await tx.paymentTransaction.update({
+          where: { id: existing.id },
+          data: { subscriptionId: subscription.id, status: 'SUCCEEDED', verifiedAt: now },
+        });
+      } else {
+        await tx.paymentTransaction.create({
+          data: {
+            donationId: null,
+            subscriptionId: subscription.id,
+            provider: input.provider,
+            providerTransactionId: input.providerTransactionId,
+            status: 'SUCCEEDED',
+            amountMinor: input.amountMinor,
+            currency: input.currency,
+            verifiedAt: now,
+            purchaserUserId: input.userId,
+            recipientUserId: input.userId,
+            subscriptionPlan: input.plan,
+          },
+        });
+      }
       return subscription;
     });
   }
