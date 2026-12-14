@@ -40,6 +40,12 @@ export function registerSubscriptionPaymentRoutes(
     };
   });
 
+  on('GET', '/me/subscription/purchases/:reference', async (req) => {
+    const actor = await deps.actors.user(req);
+    const reference = req.params['reference'] ?? '';
+    return { status: 200, body: await deps.service.purchaseStatus(actor.userId, reference) };
+  });
+
   on('POST', '/webhooks/tranzak', async (req) => {
     const signature = req.headers['x-tranzak-signature'] ?? '';
     const result = await deps.service.handleWebhook(req.rawBody ?? Buffer.alloc(0), signature);
