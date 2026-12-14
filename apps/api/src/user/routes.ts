@@ -5,12 +5,13 @@ import { ValidationError } from '@movieshub/shared';
 import { asObject, int, intQuery, oneOf, optBool, optInt, optStr, str, uuidParam } from '../http/validation.ts';
 import type { Settings } from './ports.ts';
 import type { UserDataService } from './service.ts';
+import type { SubscriptionService } from '../subscriptions/service.ts';
 
 const optUuid = (b: Record<string, unknown>, field: string): string | undefined =>
   b[field] === undefined ? undefined : uuidParam(typeof b[field] === 'string' ? (b[field] as string) : undefined, field);
 
 /** Routes « utilisateur connecté » : favoris, suivi, historique, réglages, recherches récentes, téléchargements. */
-export function registerUserRoutes(router: Router, deps: { users: UserDataService; actors: ActorResolver }): void {
+export function registerUserRoutes(router: Router, deps: { users: UserDataService; actors: ActorResolver; subscriptions?: SubscriptionService }): void {
   const { users, actors } = deps;
   const on = (method: string, path: string, h: Handler): void => void router.add(method, path, h);
   const me = async (req: HttpRequest): Promise<string> => (await actors.user(req)).userId;
@@ -106,10 +107,20 @@ export function registerUserRoutes(router: Router, deps: { users: UserDataServic
     status: 200,
     body: await users.startGuestDownload(id(req), req.ip),
   }));
-  on('POST', '/versions/:id/download', async (req) => ({
-    status: 200,
-    body: await users.startDownload(await me(req), id(req), { appVersion: req.headers['x-app-version'] ?? null }),
-  }));
+  on('POST', '/versions/:id/download', async (req) => {
+    const actor = await actors.user(req);
+    const subscription = deps.subscriptions
+      ? await deps.subscriptions.summary(actor.userId, actor.sessionId)
+      : null;
+    const maxConcurrentDownloads = subscription?.benefits.simultaneousDownloads ? Number.MAX_SAFE_INTEGER : 1;
+    return {
+      status: 200,
+      body: await users.startDownload(actor.userId, id(req), {
+        appVersion: req.headers['x-app-version'] ?? null,
+        maxConcurrentDownloads,
+      }),
+    };
+  });
   on('POST', '/downloads/:id/refresh-url', async (req) => ({
     status: 200,
     body: await users.refreshDownloadUrl(await me(req), id(req)),
