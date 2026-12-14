@@ -262,7 +262,8 @@ export function loadApiEnv(source: EnvSource = process.env): ApiEnv {
   }
   if (env.tranzak.apiKey && !env.tranzak.apiKey.startsWith('tk_test_')) {
     r.issues.push('TRANZAK_API_KEY : seule une clé de test tk_test_ est autorisée pour le moment');
-  }\n  if (env.jwtAccessSecret && env.jwtAccessSecret === env.jwtRefreshSecret) {
+  }
+  if (env.jwtAccessSecret && env.jwtAccessSecret === env.jwtRefreshSecret) {
     r.issues.push('JWT_ACCESS_SECRET et JWT_REFRESH_SECRET doivent être différents');
   }
   r.done();
