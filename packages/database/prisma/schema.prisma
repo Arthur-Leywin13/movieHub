@@ -993,6 +993,8 @@ model PaymentTransaction {
 
   @@unique([provider, providerTransactionId])
   @@index([donationId])
+  @@index([purchaserUserId])
+  @@index([recipientUserId])
   @@index([status])
 }
 
