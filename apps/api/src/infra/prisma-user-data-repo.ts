@@ -15,7 +15,7 @@ const toHistory = (h: Prisma.WatchHistoryGetPayload<object>): HistoryRecord => (
   positionSeconds: h.positionSeconds, durationSeconds: h.durationSeconds, completed: h.completed, lastWatchedAt: h.lastWatchedAt, createdAt: h.createdAt,
 });
 const toDownload = (d: Prisma.DownloadMetadataGetPayload<object>): DownloadRecord => ({
-  id: d.id, userId: d.userId, videoAssetId: d.videoAssetId, status: d.status, sizeBytes: d.sizeBytes === null ? null : Number(d.sizeBytes),
+  id: d.id, userId: d.userId, sessionId: d.sessionId, videoAssetId: d.videoAssetId, status: d.status, sizeBytes: d.sizeBytes === null ? null : Number(d.sizeBytes),
   appVersion: d.appVersion, failureReason: d.failureReason, startedAt: d.startedAt, completedAt: d.completedAt,
 });
 
