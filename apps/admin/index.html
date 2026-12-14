@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0b0d">
-  <meta name="description" content="Tableau de bord d’administration Movie X">
-  <title>Movie X — Administration</title>
+  <meta name="description" content="Tableau de bord d’administration MoviesHub">
+  <title>MoviesHub — Administration</title>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -13,8 +13,8 @@
     <section class="login-card">
       <div class="brand-mark">M<span>X</span></div>
       <p class="eyebrow">ESPACE SÉCURISÉ</p>
-      <h1>Administration <span>Movie X</span></h1>
-      <p class="muted">Connecte-toi avec ton compte administrateur Movie X.</p>
+      <h1>Administration <span>MoviesHub</span></h1>
+      <p class="muted">Connecte-toi avec ton compte administrateur MoviesHub.</p>
       <form id="loginForm" class="stack">
         <label>Adresse e-mail<input id="apiUrl" type="url" value="https://moviehub-production-e674b6df.up.railway.app" autocomplete="url" required></label>
         <label>E-mail<input id="loginEmail" type="email" autocomplete="username" required></label>
@@ -28,7 +28,7 @@
 
   <div id="appView" class="app-shell hidden">
     <aside class="sidebar">
-      <a class="brand" href="#" aria-label="Movie X Administration">
+      <a class="brand" href="#" aria-label="MoviesHub Administration">
         <span class="brand-mark small">M<span>X</span></span>
         <span><strong>MOVIE X</strong><small>ADMINISTRATION</small></span>
       </a>
@@ -66,7 +66,7 @@
         </div>
         <div class="panel-grid">
           <section class="panel"><div class="panel-heading"><div><p class="eyebrow">DERNIÈRES FICHES</p><h3>Catalogue récent</h3></div><button class="text-button" data-view="catalog">Tout voir →</button></div><div id="recentContent" class="recent-list"><div class="loading-line">Chargement du catalogue…</div></div></section>
-          <section class="panel quick-panel"><div class="panel-heading"><div><p class="eyebrow">ACTIONS RAPIDES</p><h3>Gérer Movie X</h3></div></div>
+          <section class="panel quick-panel"><div class="panel-heading"><div><p class="eyebrow">ACTIONS RAPIDES</p><h3>Gérer MoviesHub</h3></div></div>
             <button class="quick-action" data-action="new-content"><span>＋</span><div><strong>Créer une fiche</strong><small>Film, série ou animé</small></div><b>→</b></button>
             <button class="quick-action" data-view="uploads"><span>⇧</span><div><strong>Envoyer un média</strong><small>Vidéo, affiche ou sous-titre</small></div><b>→</b></button>
             <button class="quick-action" data-view="notifications"><span>◉</span><div><strong>Envoyer une notification</strong><small>Informer les utilisateurs</small></div><b>→</b></button>
@@ -86,14 +86,14 @@
       </section>
 
       <section class="view" id="view-uploads">
-        <div class="section-intro"><p class="muted">Envoie directement les fichiers vers le stockage sécurisé R2. Les vidéos volumineuses sont découpées en morceaux pendant le transfert. Garde cette page ouverte jusqu’à la fin.</p></div>
+        <div class="section-intro"><p class="muted">Envoie directement les fichiers vers le stockage sécurisé configuré pour MoviesHub. Les vidéos volumineuses sont découpées en morceaux pendant le transfert. Garde cette page ouverte jusqu’à la fin.</p></div>
         <div class="upload-layout">
           <section class="panel"><p class="eyebrow">NOUVEL ENVOI</p><h3>Ajouter un fichier média</h3>
             <form id="uploadForm" class="stack">
               <label>Type de fichier<select id="uploadKind"><option value="VIDEO">Vidéo complète</option><option value="TRAILER_VIDEO">Bande-annonce vidéo</option><option value="IMAGE">Affiche / image</option><option value="SUBTITLE">Sous-titres</option></select></label>
               <label class="file-drop" for="mediaFile"><span class="file-icon">⇧</span><strong>Choisir un fichier</strong><small>Formats acceptés selon le type sélectionné</small><input id="mediaFile" type="file" required></label>
               <div id="selectedFile" class="selected-file muted">Aucun fichier sélectionné</div>
-              <button class="btn primary full" type="submit">Envoyer vers R2</button>
+              <button class="btn primary full" type="submit">Envoyer vers le stockage</button>
             </form>
             <div id="uploadProgress" class="progress-wrap hidden"><div class="progress-head"><strong id="uploadStatus">Préparation…</strong><span id="uploadPercent">0%</span></div><div class="progress-track"><i id="uploadBar"></i></div></div>
             <p class="notice subtle">Les fichiers vidéo peuvent atteindre 2 000 Mio. Une connexion stable est recommandée. Ne ferme pas cette page avant la fin de l’envoi.</p>
@@ -118,7 +118,7 @@
       </section>
 
       <section class="view" id="view-notifications">
-        <div class="panel form-panel"><div class="panel-heading"><div><p class="eyebrow">COMMUNICATION</p><h3>Nouvelle notification</h3><p class="muted">Les notifications sont envoyées dans la boîte de réception Movie X.</p></div></div>
+        <div class="panel form-panel"><div class="panel-heading"><div><p class="eyebrow">COMMUNICATION</p><h3>Nouvelle notification</h3><p class="muted">Les notifications sont envoyées dans la boîte de réception MoviesHub.</p></div></div>
           <form id="notificationForm" class="form-grid">
             <label>Type<select id="notificationType"><option>ANNOUNCEMENT</option><option>MAINTENANCE</option><option>CATALOG_CHANGE</option><option>NEW_EPISODE</option><option>NEW_SEASON</option><option>NEW_LANGUAGE_VERSION</option><option>CONTENT_WITHDRAWAL</option><option>ACCOUNT</option><option>OPERATION_CONFIRMATION</option></select></label>
             <label>Destinataires<select id="notificationAudience"><option value="ALL">Tous les utilisateurs</option><option value="FOLLOWERS">Abonnés d’un contenu</option><option value="USER">Un utilisateur</option></select></label>
@@ -147,14 +147,14 @@
 
       <section class="view" id="view-audit">
         <div class="panel table-panel">
-          <div class="panel-heading"><div><p class="eyebrow">SÉCURITÉ ET TRAÇABILITÉ</p><h3>Journal des actions administratives</h3><p class="muted">Consultation en lecture seule des opérations enregistrées par Movie X.</p></div><button class="btn secondary" id="loadAuditLogs">Actualiser</button></div>
+          <div class="panel-heading"><div><p class="eyebrow">SÉCURITÉ ET TRAÇABILITÉ</p><h3>Journal des actions administratives</h3><p class="muted">Consultation en lecture seule des opérations enregistrées par MoviesHub.</p></div><button class="btn secondary" id="loadAuditLogs">Actualiser</button></div>
           <div class="table-wrap"><table><thead><tr><th>Date</th><th>Administrateur</th><th>Action</th><th>Élément</th><th>Source</th><th>Résultat</th></tr></thead><tbody id="auditRows"><tr><td colspan="6" class="empty-cell">Ouvre cette section pour charger les événements.</td></tr></tbody></table></div>
           <div class="pagination"><span id="auditCount">—</span><div><button class="btn ghost" id="auditPrev" disabled>Précédent</button> <button class="btn ghost" id="auditNext" disabled>Suivant</button></div></div>
         </div>
         <p class="notice subtle">Les valeurs internes et données sensibles ne sont pas affichées dans cette vue. L’accès est réservé aux administrateurs et super-administrateurs.</p>
       </section>
 
-      <footer class="footer"><span>Movie X Administration</span><span>Les actions sensibles sont journalisées.</span></footer>
+      <footer class="footer"><span>MoviesHub Administration</span><span>Les actions sensibles sont journalisées.</span></footer>
     </main>
   </div>
 
@@ -166,6 +166,8 @@
       <label>Année<input id="contentYear" type="number" min="1888" max="2100" placeholder="2026"></label>
       <label>Date de sortie<input id="contentReleaseDate" type="date"></label>
       <label class="span-two">Description<textarea id="contentDescription" rows="4" maxlength="5000" placeholder="Synopsis…"></textarea></label>
+      <label class="span-two">Affiche / image<input id="contentPosterFile" type="file" accept="image/*"></label>
+      <label class="span-two">Bande-annonce vidéo<input id="contentTrailerFile" type="file" accept="video/*"></label>
       <label class="span-two">Genres <small class="muted">(séparés par des virgules)</small><input id="contentGenres" placeholder="Action, Aventure, Drame"></label>
       <label class="span-two">Titres alternatifs<input id="contentAltTitles" placeholder="Titre original, autre titre"></label>
       <label>Langues audio<input id="contentAudio" placeholder="fr, en, ht"></label>
