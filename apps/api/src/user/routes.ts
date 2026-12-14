@@ -118,6 +118,7 @@ export function registerUserRoutes(router: Router, deps: { users: UserDataServic
       body: await users.startDownload(actor.userId, id(req), {
         appVersion: req.headers['x-app-version'] ?? null,
         maxConcurrentDownloads,
+        sessionId: actor.sessionId,
       }),
     };
   });
