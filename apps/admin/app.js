@@ -668,7 +668,7 @@
       const form = event.target;
       const handlers = { editContent: editContent, seasonForm: createSeason, versionForm: createVersion, posterForm: createPoster, trailerForm: createTrailer };
       if (form.id === "editContentForm") handlers.editContent(event).catch((error) => toast(error.message, true));
-      else if (form.id && handlers[form.id]) handlers[form.id](event).catch((error) => toast(error.message, true));
+      else if (form.id && handlers[form.id]) handlers[form.id](event).catch((error) => toast((form.id === "posterForm" ? "ÉCHEC — Image non publiée : " : form.id === "trailerForm" ? "ÉCHEC — Bande-annonce non publiée : " : "") + error.message, true));
       else if (form.classList.contains("episode-form")) createEpisode(event).catch((error) => toast(error.message, true));
       else if (form.classList.contains("episode-version-form")) createEpisodeVersion(event).catch((error) => toast(error.message, true));
     });
