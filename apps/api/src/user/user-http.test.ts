@@ -223,7 +223,11 @@ test('téléchargement : lien signé 15 min avec nom de fichier, compteur, état
 
 test('téléchargement : limite par utilisateur (5 par heure dans ce test)', async () => {
   const film = await publishMovie('Limite Dl', null);
-  for (let i = 0; i < 5; i++) assert.equal((await call('POST', `/versions/${film.versionId}/download`, { token: u3.token })).status, 200);
+  for (let i = 0; i < 5; i++) {
+    const started = await call('POST', `/versions/${film.versionId}/download`, { token: u3.token });
+    assert.equal(started.status, 200);
+    assert.equal((await call('POST', `/downloads/${started.json['downloadId']}/status`, { token: u3.token, body: { status: 'COMPLETED' } })).status, 200);
+  }
   const blocked = await call('POST', `/versions/${film.versionId}/download`, { token: u3.token });
   assert.equal(blocked.status, 429);
   assert.equal((await call('POST', `/versions/${film.versionId}/download`, { token: u2.token })).status, 200, 'les autres utilisateurs ne sont pas touchés');
