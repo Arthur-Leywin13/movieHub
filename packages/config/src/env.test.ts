@@ -31,7 +31,8 @@ test('API : configuration valide avec valeurs par défaut', () => {
   assert.equal(env.port, 3000);
   assert.equal(env.r2.signedUrlTtlSeconds, 900);
   assert.equal(env.r2.bucket, 'movieshub');
-  assert.equal(env.catalogStorageProvider, 'r2');\n  assert.deepEqual(env.tranzak, { apiKey: null, webhookSecret: null });
+  assert.equal(env.catalogStorageProvider, 'r2');
+  assert.deepEqual(env.tranzak, { apiKey: null, webhookSecret: null });
 });
 
 test('API : collecte toutes les erreurs d’un coup', () => {
