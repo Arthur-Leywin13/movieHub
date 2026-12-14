@@ -118,7 +118,7 @@ export class PrismaUserDataRepo implements UserDataRepo {
   }
 
   async createDownload(d: { userId: string; sessionId: string; videoAssetId: string; sizeBytes: number | null; appVersion: string | null }): Promise<DownloadRecord> {
-    return toDownload(await this.db.downloadMetadata.create({ data: { userId: d.userId, videoAssetId: d.videoAssetId, sizeBytes: d.sizeBytes === null ? null : BigInt(d.sizeBytes), appVersion: d.appVersion } }));
+    return toDownload(await this.db.downloadMetadata.create({ data: { userId: d.userId, sessionId: d.sessionId, videoAssetId: d.videoAssetId, sizeBytes: d.sizeBytes === null ? null : BigInt(d.sizeBytes), appVersion: d.appVersion } }));
   }
   async getDownload(id: string): Promise<DownloadRecord | null> {
     const d = await this.db.downloadMetadata.findUnique({ where: { id } });
