@@ -135,6 +135,7 @@ async function main(): Promise<void> {
     contentWithdrawals,
     auditLogs,
     subscriptions,
+    ...(subscriptionPayments ? { subscriptionPayments } : {}),
     checkReady: async () => {
       await prisma.$queryRaw`SELECT 1`;
       return true;
