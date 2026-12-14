@@ -44,3 +44,9 @@ ALTER TABLE "SubscriptionDevice"
 ALTER TABLE "PaymentTransaction"
   ADD CONSTRAINT "PaymentTransaction_subscriptionId_fkey"
   FOREIGN KEY ("subscriptionId") REFERENCES "Subscription"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+ALTER TABLE "DownloadMetadata" ADD COLUMN "sessionId" UUID;
+CREATE INDEX "DownloadMetadata_sessionId_status_idx" ON "DownloadMetadata"("sessionId", "status");
+ALTER TABLE "DownloadMetadata"
+  ADD CONSTRAINT "DownloadMetadata_sessionId_fkey"
+  FOREIGN KEY ("sessionId") REFERENCES "Session"("id") ON DELETE SET NULL ON UPDATE CASCADE;
