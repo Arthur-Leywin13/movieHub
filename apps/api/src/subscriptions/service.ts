@@ -54,6 +54,7 @@ export class SubscriptionService {
     });
     if (!subscription) {
       return {
+        plans: SUBSCRIPTION_PLANS,
         subscription: null,
         benefits: { adsDisabled: false, simultaneousDownloads: false, deviceAllowed: false },
         devices: sessions.map((s) => ({ ...s, selected: false, current: s.id === sessionId })),
@@ -63,6 +64,7 @@ export class SubscriptionService {
     const selected = subscription.devices.map((d) => d.sessionId);
     const deviceAllowed = planAllowsSession(subscription.plan as PlanCode, selected, sessionId);
     return {
+      plans: SUBSCRIPTION_PLANS,
       subscription: {
         id: subscription.id,
         plan: subscription.plan,
