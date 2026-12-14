@@ -20,7 +20,7 @@ export interface ServerOptions {
 const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const first = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
 
-async function readJson(req: IncomingMessage, maxBytes: number): Promise<unknown> {
+async function readJson(req: IncomingMessage, maxBytes: number): Promise<{ body: unknown; rawBody: Buffer }> {
   const declared = Number(first(req.headers['content-length']) ?? '0');
   if (declared > maxBytes) throw new AppError('VALIDATION_ERROR', 413, 'Corps de requête trop volumineux');
   const chunks: Buffer[] = [];
@@ -31,7 +31,7 @@ async function readJson(req: IncomingMessage, maxBytes: number): Promise<unknown
     if (total > maxBytes) throw new AppError('VALIDATION_ERROR', 413, 'Corps de requête trop volumineux');
     chunks.push(buf);
   }
-  if (total === 0) return undefined;
+  if (total === 0) return { body: undefined, rawBody: Buffer.alloc(0) };
   const type = first(req.headers['content-type']) ?? '';
   if (!type.toLowerCase().includes('application/json')) {
     throw new AppError('VALIDATION_ERROR', 415, 'Content-Type application/json requis');
@@ -82,7 +82,7 @@ export function createHttpServer(opts: ServerOptions): Server {
           headers['allow'] = match.allowed.join(', ');
           throw new AppError('VALIDATION_ERROR', 405, 'Méthode non autorisée');
         }
-        const body = BODY_METHODS.has(method) ? await readJson(req, maxBody) : undefined;
+        const parsed = BODY_METHODS.has(method) ? await readJson(req, maxBody) : { body: undefined, rawBody: Buffer.alloc(0) };
         const ip = opts.trustProxy
           ? (first(req.headers['x-forwarded-for'])?.split(',')[0]?.trim() ?? req.socket.remoteAddress ?? 'unknown')
           : (req.socket.remoteAddress ?? 'unknown');
