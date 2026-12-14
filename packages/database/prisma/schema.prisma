@@ -180,6 +180,18 @@ enum EntitlementSource {
   TOKEN_PLAN
 }
 
+enum SubscriptionPlan {
+  BASIC
+  INTERMEDIATE
+  ULTRA
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
 enum TokenReason {
   REWARDED_AD
   PROMO_CODE
@@ -298,6 +310,7 @@ model User {
   targetedNotifications  Notification[]
   donations              Donation[]
   adFreeEntitlements     AdFreeEntitlement[]
+  subscriptions          Subscription[]
   tokenWallet            TokenWallet?
   tokenTransactions      TokenTransaction[]
   rewardedAdViews        RewardedAdView[]
@@ -328,6 +341,7 @@ model Session {
   createdAt        DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscriptionDevices SubscriptionDevice[]
 
   @@index([userId, revokedAt])
   @@index([previousRefreshTokenHash])
@@ -942,7 +956,8 @@ model Donation {
 /// verifiedAt n'est renseigné qu'après confirmation serveur (webhook signé / API prestataire).
 model PaymentTransaction {
   id                    String        @id @default(uuid()) @db.Uuid
-  donationId            String        @db.Uuid
+  donationId            String?       @db.Uuid
+  subscriptionId        String?       @db.Uuid
   /// Code du prestataire (chaîne libre : prestataires encore à valider pour Haïti).
   provider              String
   providerTransactionId String
@@ -955,7 +970,8 @@ model PaymentTransaction {
   createdAt             DateTime      @default(now())
   updatedAt             DateTime      @updatedAt
 
-  donation          Donation           @relation(fields: [donationId], references: [id], onDelete: Restrict)
+  donation          Donation?          @relation(fields: [donationId], references: [id], onDelete: Restrict)
+  subscription      Subscription?      @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
   adFreeEntitlement AdFreeEntitlement?
 
   @@unique([provider, providerTransactionId])
