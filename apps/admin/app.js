@@ -432,7 +432,7 @@
     await api("/admin/contents/" + state.currentContent.content.id + "/posters", {
       method: "POST", body: { mediaFileId, kind: values.kind, makePrimary: form.elements.makePrimary.checked }
     });
-    toast("Affiche associée.");
+    toast("SUCCÈS — Image envoyée et associée à la fiche. Elle sera visible lorsque le contenu sera publié.");
     await openContent(state.currentContent.content.id);
   }
 
@@ -449,7 +449,7 @@
       makePrimary: form.elements.makePrimary.checked
     };
     await api("/admin/contents/" + state.currentContent.content.id + "/trailers", { method: "POST", body: payload });
-    toast("Bande-annonce associée.");
+    toast("SUCCÈS — Bande-annonce envoyée et associée à la fiche.");
     await openContent(state.currentContent.content.id);
   }
 
