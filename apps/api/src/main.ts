@@ -28,6 +28,7 @@ import { ScheduledPublicationService } from './scheduler/service.ts';
 import { NotificationService } from './notifications/service.ts';
 import { ContentWithdrawalService } from './withdrawals/service.ts';
 import { PostgresRateLimiter } from './infra/postgres-rate-limiter.ts';
+import { SubscriptionService } from './subscriptions/service.ts';
 
 async function main(): Promise<void> {
   let env;
@@ -113,6 +114,7 @@ async function main(): Promise<void> {
   const notifications = new NotificationService({ prisma });
   const contentWithdrawals = new ContentWithdrawalService({ prisma });
   const auditLogs = new AuditLogService({ prisma });
+  const subscriptions = new SubscriptionService(prisma);
 
   const router = buildApp({
     auth,
@@ -127,6 +129,7 @@ async function main(): Promise<void> {
     notifications,
     contentWithdrawals,
     auditLogs,
+    subscriptions,
     checkReady: async () => {
       await prisma.$queryRaw`SELECT 1`;
       return true;
