@@ -164,10 +164,23 @@ export class SubscriptionPaymentService {
     }
 
     const transaction = await this.db.paymentTransaction.findFirst({
-      where: { provider: PROVIDER, providerTransactionId: event.transactionId },
+      where: {
+        provider: PROVIDER,
+        OR: [
+          { providerTransactionId: event.transactionId },
+          { reference: event.reference },
+        ],
+      },
     });
     if (!transaction || !transaction.reference || transaction.reference !== event.reference) {
       return { status: 200, body: { received: true, ignored: true } };
+    }
+    // A webhook can arrive even if the original create-payment HTTP response timed out.
+    if (transaction.providerTransactionId !== event.transactionId) {
+      await this.db.paymentTransaction.update({
+        where: { id: transaction.id },
+        data: { providerTransactionId: event.transactionId },
+      });
     }
 
     if (event.event === 'payment.failed') {
