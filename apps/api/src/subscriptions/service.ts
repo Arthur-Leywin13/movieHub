@@ -1,5 +1,5 @@
 import { ConflictError, NotFoundError, ValidationError } from '@movieshub/shared';
-import type { PrismaClient, SubscriptionPlan } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 
 export const SUBSCRIPTION_PLANS = {
   BASIC: { name: 'Basic', priceGdes: 500, maxDevices: 1, simultaneousDownloads: false },
