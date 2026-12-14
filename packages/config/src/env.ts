@@ -180,7 +180,9 @@ export interface ApiEnv {
     bucket: string;
     signedUrlTtlSeconds: number;
   };
-  supabase: { projectUrl: string; serviceRoleKey: string; bucket: string; catalogBucket: string };\n  /** Clé et secret Tranzak facultatifs en développement, exclusivement en mode test. */\n  tranzak: { apiKey: string | null; webhookSecret: string | null };
+  supabase: { projectUrl: string; serviceRoleKey: string; bucket: string; catalogBucket: string };
+  /** Clé et secret Tranzak facultatifs en développement, exclusivement en mode test. */
+  tranzak: { apiKey: string | null; webhookSecret: string | null };
 }
 
 export interface BotEnv {
@@ -231,7 +233,11 @@ export function loadApiEnv(source: EnvSource = process.env): ApiEnv {
       bucket: r.str('R2_BUCKET', usesSupabase ? { default: '' } : {}),
       signedUrlTtlSeconds: r.int('R2_SIGNED_URL_TTL_SECONDS', { default: 900, min: 60, max: 604800 }),
     },
-    tranzak: {\n      apiKey: source['TRANZAK_API_KEY']?.trim() || null,\n      webhookSecret: source['TRANZAK_WEBHOOK_SECRET']?.trim() || null,\n    },\n    supabase: usesSupabase ? {
+    tranzak: {
+      apiKey: source['TRANZAK_API_KEY']?.trim() || null,
+      webhookSecret: source['TRANZAK_WEBHOOK_SECRET']?.trim() || null,
+    },
+    supabase: usesSupabase ? {
       projectUrl: r.url('SUPABASE_URL', { protocols: ['https:', 'http:'] }),
       serviceRoleKey: r.secret('SUPABASE_SERVICE_ROLE_KEY'),
       bucket: transferStorageProvider === 'supabase' ? r.str('SUPABASE_STORAGE_BUCKET') : '',
@@ -251,7 +257,12 @@ export function loadApiEnv(source: EnvSource = process.env): ApiEnv {
       else if (!r.issues.some((i) => i.startsWith('BOOTSTRAP_'))) env.bootstrapAdmin = { email: bEmail.toLowerCase(), password: bPassword, telegramId: BigInt(bTelegram) };
     }
   }
-  if (Boolean(env.tranzak.apiKey) !== Boolean(env.tranzak.webhookSecret)) {\n    r.issues.push('TRANZAK_API_KEY et TRANZAK_WEBHOOK_SECRET doivent être renseignées ensemble');\n  }\n  if (env.tranzak.apiKey && !env.tranzak.apiKey.startsWith('tk_test_')) {\n    r.issues.push('TRANZAK_API_KEY : seule une clé de test tk_test_ est autorisée pour le moment');\n  }\n  if (env.jwtAccessSecret && env.jwtAccessSecret === env.jwtRefreshSecret) {
+  if (Boolean(env.tranzak.apiKey) !== Boolean(env.tranzak.webhookSecret)) {
+    r.issues.push('TRANZAK_API_KEY et TRANZAK_WEBHOOK_SECRET doivent être renseignées ensemble');
+  }
+  if (env.tranzak.apiKey && !env.tranzak.apiKey.startsWith('tk_test_')) {
+    r.issues.push('TRANZAK_API_KEY : seule une clé de test tk_test_ est autorisée pour le moment');
+  }\n  if (env.jwtAccessSecret && env.jwtAccessSecret === env.jwtRefreshSecret) {
     r.issues.push('JWT_ACCESS_SECRET et JWT_REFRESH_SECRET doivent être différents');
   }
   r.done();
