@@ -24,3 +24,14 @@ ALTER TABLE "PaymentTransaction"
   ADD CONSTRAINT "PaymentTransaction_recipientUserId_fkey"
   FOREIGN KEY ("recipientUserId") REFERENCES "User"("id")
   ON DELETE SET NULL ON UPDATE CASCADE;
+
+ALTER TABLE "PaymentTransaction"
+  ADD COLUMN "purchaserSessionId" UUID;
+
+CREATE INDEX "PaymentTransaction_purchaserSessionId_idx"
+  ON "PaymentTransaction"("purchaserSessionId");
+
+ALTER TABLE "PaymentTransaction"
+  ADD CONSTRAINT "PaymentTransaction_purchaserSessionId_fkey"
+  FOREIGN KEY ("purchaserSessionId") REFERENCES "Session"("id")
+  ON DELETE SET NULL ON UPDATE CASCADE;
