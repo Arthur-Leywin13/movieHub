@@ -113,11 +113,11 @@ export class PrismaUserDataRepo implements UserDataRepo {
     await this.db.searchHistory.deleteMany({ where: { userId } });
   }
 
-  countActiveDownloads(userId: string): Promise<number> {
-    return this.db.downloadMetadata.count({ where: { userId, status: 'STARTED' } });
+  countActiveDownloads(sessionId: string): Promise<number> {
+    return this.db.downloadMetadata.count({ where: { sessionId, status: 'STARTED' } });
   }
 
-  async createDownload(d: { userId: string; videoAssetId: string; sizeBytes: number | null; appVersion: string | null }): Promise<DownloadRecord> {
+  async createDownload(d: { userId: string; sessionId: string; videoAssetId: string; sizeBytes: number | null; appVersion: string | null }): Promise<DownloadRecord> {
     return toDownload(await this.db.downloadMetadata.create({ data: { userId: d.userId, videoAssetId: d.videoAssetId, sizeBytes: d.sizeBytes === null ? null : BigInt(d.sizeBytes), appVersion: d.appVersion } }));
   }
   async getDownload(id: string): Promise<DownloadRecord | null> {
