@@ -188,6 +188,7 @@ export class SubscriptionPaymentService {
     }
     await this.subscriptions.activateFromVerifiedPayment({
       userId: transaction.recipientUserId,
+      rejectIfActive: transaction.purchaserUserId !== transaction.recipientUserId,
       plan: transaction.subscriptionPlan,
       provider: PROVIDER,
       providerTransactionId: event.transactionId,
