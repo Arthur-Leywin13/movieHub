@@ -17,6 +17,8 @@ import { MAX_CLOUD_TRANSFER_BYTES } from './user/cloud-transfer-service.ts';
 import { registerUserRoutes } from './user/routes.ts';
 import type { SubscriptionService } from './subscriptions/service.ts';
 import { registerSubscriptionRoutes } from './subscriptions/routes.ts';
+import type { SubscriptionPaymentService } from './payments/service.ts';
+import { registerSubscriptionPaymentRoutes } from './payments/routes.ts';
 import type { ScheduledPublicationService } from './scheduler/service.ts';
 import { registerScheduledPublicationRoutes } from './scheduler/routes.ts';
 import type { NotificationService } from './notifications/service.ts';
@@ -40,6 +42,8 @@ export interface AppDeps {
   scheduledPublications?: ScheduledPublicationService;
   /** Abonnements mensuels et appareils autorisés. */
   subscriptions?: SubscriptionService;
+  /** Checkout Tranzak et réception des webhooks signés (désactivés sans secrets). */
+  subscriptionPayments?: SubscriptionPaymentService;
   /** Notifications internes et campagnes administrateur. */
   notifications?: NotificationService;
   /** Retraits de contenus annoncés et exécutés automatiquement. */
@@ -186,6 +190,7 @@ export function buildApp(deps: AppDeps): Router {
   });
   if (userData) registerUserRoutes(router, { users: userData, actors: deps.actors, ...(deps.subscriptions ? { subscriptions: deps.subscriptions } : {}) });
   if (deps.subscriptions) registerSubscriptionRoutes(router, { service: deps.subscriptions, actors: deps.actors });
+  if (deps.subscriptionPayments) registerSubscriptionPaymentRoutes(router, { service: deps.subscriptionPayments, actors: deps.actors });
   if (deps.scheduledPublications) registerScheduledPublicationRoutes(router, { service: deps.scheduledPublications, actors: deps.actors });
   if (deps.notifications) registerNotificationRoutes(router, { service: deps.notifications, actors: deps.actors });
   if (deps.contentWithdrawals) registerContentWithdrawalRoutes(router, { service: deps.contentWithdrawals, actors: deps.actors });

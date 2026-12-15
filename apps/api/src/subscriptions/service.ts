@@ -121,10 +121,10 @@ export class SubscriptionService {
    * Le bénéficiaire doit exister, être actif et ne posséder aucun abonnement actif.
    */
   async validateGiftRecipient(recipientUid: string, purchaserUserId: string) {
-    const normalizedUid = recipientUid.trim().toUpperCase();
+    const normalizedUid = recipientUid.trim();
     if (!normalizedUid || normalizedUid.length > 64) throw new ValidationError('UID invalide');
-    const recipient = await this.db.user.findUnique({
-      where: { uid: normalizedUid },
+    const recipient = await this.db.user.findFirst({
+      where: { uid: { equals: normalizedUid, mode: 'insensitive' } },
       select: { id: true, uid: true, displayName: true, status: true },
     });
     if (!recipient || recipient.status !== 'ACTIVE') throw new NotFoundError('Aucun compte actif ne correspond à cet UID');
@@ -140,7 +140,8 @@ export class SubscriptionService {
 
   async activateFromVerifiedPayment(input: {
     userId: string;
-    sessionId: string;
+    sessionId?: string;
+    rejectIfActive?: boolean;
     plan: PlanCode;
     provider: string;
     providerTransactionId: string;
@@ -156,22 +157,36 @@ export class SubscriptionService {
       where: { provider_providerTransactionId: { provider: input.provider, providerTransactionId: input.providerTransactionId } },
       include: { subscription: true },
     });
-    if (existing) {
-      if (existing.status !== 'SUCCEEDED' || !existing.verifiedAt || !existing.subscription) {
-        throw new ConflictError('Cette transaction existe déjà sans abonnement confirmé');
-      }
+    if (existing?.status === 'SUCCEEDED' && existing.verifiedAt && existing.subscription) {
       return existing.subscription;
+    }
+    if (existing && (existing.status !== 'PENDING' || existing.subscriptionPlan !== input.plan ||
+      existing.recipientUserId !== input.userId || existing.amountMinor !== input.amountMinor ||
+      existing.currency !== input.currency)) {
+      throw new ConflictError('Cette transaction ne correspond pas à cet achat Premium');
     }
 
     const now = this.now();
-    const active = await this.db.subscription.findFirst({
-      where: { userId: input.userId, status: 'ACTIVE', expiresAt: { gt: now } },
-      orderBy: { expiresAt: 'desc' },
-    });
-    const samePlan = active?.plan === input.plan;
-    const start = samePlan && active ? active.expiresAt : now;
-    const expiresAt = addCalendarMonth(start);
     return this.db.$transaction(async (tx) => {
+      // Serialize purchases for the same beneficiary to prevent concurrent gifts.
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${input.userId}::uuid FOR UPDATE`;
+      const currentPayment = await tx.paymentTransaction.findUnique({
+        where: { provider_providerTransactionId: { provider: input.provider, providerTransactionId: input.providerTransactionId } },
+        include: { subscription: true },
+      });
+      if (currentPayment?.status === 'SUCCEEDED' && currentPayment.verifiedAt && currentPayment.subscription) {
+        return currentPayment.subscription;
+      }
+      const active = await tx.subscription.findFirst({
+        where: { userId: input.userId, status: 'ACTIVE', expiresAt: { gt: now } },
+        orderBy: { expiresAt: 'desc' },
+      });
+      if (input.rejectIfActive && active) {
+        throw new ConflictError('Cet utilisateur possède déjà un abonnement actif. Le cadeau ne peut pas être activé.');
+      }
+      const samePlan = active?.plan === input.plan;
+      const start = samePlan && active ? active.expiresAt : now;
+      const expiresAt = addCalendarMonth(start);
       if (active && !samePlan) {
         await tx.subscription.update({ where: { id: active.id }, data: { status: 'CANCELLED', cancelledAt: now } });
       }
@@ -184,21 +199,31 @@ export class SubscriptionService {
               status: 'ACTIVE',
               startedAt: now,
               expiresAt,
-              devices: { create: { sessionId: input.sessionId } },
+              ...(input.sessionId ? { devices: { create: { sessionId: input.sessionId } } } : {}),
             },
           });
-      await tx.paymentTransaction.create({
-        data: {
-          donationId: null,
-          subscriptionId: subscription.id,
-          provider: input.provider,
-          providerTransactionId: input.providerTransactionId,
-          status: 'SUCCEEDED',
-          amountMinor: input.amountMinor,
-          currency: input.currency,
-          verifiedAt: now,
-        },
-      });
+      if (currentPayment ?? existing) {
+        await tx.paymentTransaction.update({
+          where: { id: (currentPayment ?? existing)!.id },
+          data: { subscriptionId: subscription.id, status: 'SUCCEEDED', verifiedAt: now },
+        });
+      } else {
+        await tx.paymentTransaction.create({
+          data: {
+            donationId: null,
+            subscriptionId: subscription.id,
+            provider: input.provider,
+            providerTransactionId: input.providerTransactionId,
+            status: 'SUCCEEDED',
+            amountMinor: input.amountMinor,
+            currency: input.currency,
+            verifiedAt: now,
+            purchaserUserId: input.userId,
+            recipientUserId: input.userId,
+            subscriptionPlan: input.plan,
+          },
+        });
+      }
       return subscription;
     });
   }

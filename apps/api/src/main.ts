@@ -29,6 +29,8 @@ import { NotificationService } from './notifications/service.ts';
 import { ContentWithdrawalService } from './withdrawals/service.ts';
 import { PostgresRateLimiter } from './infra/postgres-rate-limiter.ts';
 import { SubscriptionService } from './subscriptions/service.ts';
+import { TranzakClient } from './payments/tranzak.ts';
+import { SubscriptionPaymentService } from './payments/service.ts';
 
 async function main(): Promise<void> {
   let env;
@@ -115,6 +117,9 @@ async function main(): Promise<void> {
   const contentWithdrawals = new ContentWithdrawalService({ prisma });
   const auditLogs = new AuditLogService({ prisma });
   const subscriptions = new SubscriptionService(prisma);
+  const subscriptionPayments = env.tranzak.apiKey && env.tranzak.webhookSecret
+    ? new SubscriptionPaymentService(prisma, subscriptions, new TranzakClient(env.tranzak.apiKey), env.tranzak.webhookSecret)
+    : undefined;
 
   const router = buildApp({
     auth,
@@ -130,6 +135,7 @@ async function main(): Promise<void> {
     contentWithdrawals,
     auditLogs,
     subscriptions,
+    ...(subscriptionPayments ? { subscriptionPayments } : {}),
     checkReady: async () => {
       await prisma.$queryRaw`SELECT 1`;
       return true;

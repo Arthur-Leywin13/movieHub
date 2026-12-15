@@ -32,6 +32,7 @@ test('API : configuration valide avec valeurs par défaut', () => {
   assert.equal(env.r2.signedUrlTtlSeconds, 900);
   assert.equal(env.r2.bucket, 'movieshub');
   assert.equal(env.catalogStorageProvider, 'r2');
+  assert.deepEqual(env.tranzak, { apiKey: null, webhookSecret: null });
 });
 
 test('API : collecte toutes les erreurs d’un coup', () => {
@@ -212,4 +213,16 @@ test('API : administrateur initial incomplet, faible ou avec @username refusé (
   } catch (e) {
     assert.ok(!String(e).includes('court-secret'));
   }
+});
+
+test('API : Tranzak accepte uniquement une paire de secrets de test', () => {
+  const env = loadApiEnv({
+    ...apiSource(),
+    TRANZAK_API_KEY: 'tk_test_example',
+    TRANZAK_WEBHOOK_SECRET: 'whsec_test_example',
+  });
+  assert.equal(env.tranzak.apiKey, 'tk_test_example');
+  assert.equal(env.tranzak.webhookSecret, 'whsec_test_example');
+  assert.throws(() => loadApiEnv({ ...apiSource(), TRANZAK_API_KEY: 'tk_test_example' }), /doivent être renseignées ensemble/);
+  assert.throws(() => loadApiEnv({ ...apiSource(), TRANZAK_API_KEY: 'tk_live_not-allowed', TRANZAK_WEBHOOK_SECRET: 'whsec_live_example' }), /tk_test_/);
 });
