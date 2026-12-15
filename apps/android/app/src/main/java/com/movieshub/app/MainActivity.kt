@@ -2367,7 +2367,7 @@ private fun SeriesLibraryCard(
     val downloaded = ordered.count { it.info.state == WorkInfo.State.SUCCEEDED }
     val totalBytes = ordered.sumOf { entry ->
         val path = entry.info.outputData.getString("filePath")
-        path?.let { File(it).takeIf(File::isFile)?.length() } ?: 0L
+        path?.let { File(it).takeIf { file -> file.isFile }?.length() } ?: 0L
     }
     val sizeLabel = if (totalBytes >= 1024L * 1024L * 1024L) {
         String.format(java.util.Locale.US, "%.1f GB", totalBytes / (1024.0 * 1024.0 * 1024.0))
