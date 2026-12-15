@@ -7,7 +7,7 @@ import type { PlanCode } from '../subscriptions/service.ts';
 import type { SubscriptionPaymentService } from './service.ts';
 
 const PLANS = ['BASIC', 'INTERMEDIATE', 'ULTRA'] as const;
-const METHODS = ['moncash', 'natcash'] as const;
+const METHODS = ['moncash', 'natcash', 'card'] as const;
 
 export function registerSubscriptionPaymentRoutes(
   router: Router,
@@ -25,7 +25,7 @@ export function registerSubscriptionPaymentRoutes(
       throw new ValidationError('plan doit être BASIC, INTERMEDIATE ou ULTRA');
     }
     if (typeof paymentMethod !== 'string' || !(METHODS as readonly string[]).includes(paymentMethod)) {
-      throw new ValidationError('paymentMethod doit être moncash ou natcash');
+      throw new ValidationError('paymentMethod doit être moncash, natcash ou card');
     }
     if (recipientUid !== undefined && typeof recipientUid !== 'string') {
       throw new ValidationError('recipientUid doit être une chaîne');
@@ -34,7 +34,7 @@ export function registerSubscriptionPaymentRoutes(
       status: 201,
       body: await deps.service.start(actor.userId, actor.sessionId, {
         plan: plan as PlanCode,
-        paymentMethod: paymentMethod as 'moncash' | 'natcash',
+        paymentMethod: paymentMethod as 'moncash' | 'natcash' | 'card',
         ...(typeof recipientUid === 'string' ? { recipientUid } : {}),
       }),
     };
