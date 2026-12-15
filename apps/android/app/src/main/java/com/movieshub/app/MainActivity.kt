@@ -2357,6 +2357,62 @@ private fun SeriesDownloadGroup(
     }
 }
 
+@Composable
+private fun SeriesLibraryCard(
+    seriesTitle: String,
+    episodes: List<SeriesDownloadEntry>,
+    onClick: () -> Unit
+) {
+    val ordered = episodes.sortedWith(compareBy<SeriesDownloadEntry> { it.seasonNumber }.thenBy { it.episodeNumber })
+    val downloaded = ordered.count { it.info.state == WorkInfo.State.SUCCEEDED }
+    val totalBytes = ordered.sumOf { entry ->
+        val path = entry.info.outputData.getString("filePath")
+        path?.let { File(it).takeIf(File::isFile)?.length() } ?: 0L
+    }
+    val sizeLabel = if (totalBytes >= 1024L * 1024L * 1024L) {
+        String.format(java.util.Locale.US, "%.1f GB", totalBytes / (1024.0 * 1024.0 * 1024.0))
+    } else {
+        "${totalBytes / (1024L * 1024L)} MB"
+    }
+    val poster = ordered.firstNotNullOfOrNull { entry ->
+        entry.info.progress.getString("posterUrl") ?: entry.info.tagValue("posterUrl:")
+    }
+    Card(
+        colors = CardDefaults.cardColors(containerColor = UiColors.panel),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(13.dp)
+        ) {
+            if (!poster.isNullOrBlank()) {
+                AsyncImage(
+                    model = poster,
+                    contentDescription = "Affiche de $seriesTitle",
+                    modifier = Modifier.width(104.dp).height(82.dp).clip(RoundedCornerShape(9.dp)),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Box(
+                    Modifier.width(104.dp).height(82.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF202630)),
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Default.LiveTv, null, tint = UiColors.accent, modifier = Modifier.size(30.dp)) }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                MovieHubText(seriesTitle, color = UiColors.text, fontWeight = FontWeight.Bold, maxLines = 2)
+                MovieHubText(
+                    "${ordered.size} épisode(s) • $downloaded terminé(s)",
+                    color = UiColors.muted,
+                    fontSize = 12.sp
+                )
+                MovieHubText(sizeLabel, color = UiColors.muted, fontSize = 12.sp)
+            }
+            Icon(Icons.Default.ChevronRight, null, tint = UiColors.text, modifier = Modifier.size(25.dp))
+        }
+    }
+}
+
 private fun WorkInfo.tagValue(prefix: String): String? = tags.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)?.takeIf { it.isNotBlank() }
 
 private fun enqueuePrivateDownload(context: Context, item: MediaItem?, version: VideoVersion, titleOverride: String? = null, posterUrl: String? = item?.poster) {
@@ -2415,14 +2471,26 @@ private fun DownloadsScreen(
     var localTransferFile by remember { mutableStateOf<SharedVideo?>(null) }
     var showCloudTransfer by remember { mutableStateOf(false) }
     var expandedSeries by remember { mutableStateOf(setOf<String>()) }
+    var selectedSeriesTitle by remember { mutableStateOf<String?>(null) }
     val seriesEntries = workInfos.mapNotNull { it.seriesDownloadEntry() }
-    val seriesGroups = seriesEntries.groupBy { "${it.seriesTitle.lowercase()}::${it.seasonNumber}" }
-        .toSortedMap()
+    val seriesGroups = seriesEntries.groupBy { it.seriesTitle.lowercase() }.toSortedMap()
     val seriesWorkIds = seriesEntries.map { it.info.id }.toSet()
     val standaloneWorkInfos = workInfos.filterNot { it.id in seriesWorkIds }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Header("Téléchargements")
-        MovieHubText("Ta bibliothèque hors connexion", color = UiColors.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 2.dp, vertical = 6.dp))
+        if (selectedSeriesTitle == null) {
+            Header("Téléchargements")
+            MovieHubText("Ta bibliothèque hors connexion", color = UiColors.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 2.dp, vertical = 6.dp))
+        } else {
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { selectedSeriesTitle = null }) {
+                    Icon(Icons.Default.ArrowBack, "Retour aux téléchargements", tint = UiColors.text)
+                }
+                MovieHubText(selectedSeriesTitle!!, color = UiColors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             listOf("Partager", "Recevoir").forEach { action ->
                 OutlinedButton(onClick = { if (action == "Recevoir") { localTransferMode = "Recevoir"; transferMode = null } else transferMode = action }, modifier = Modifier.weight(1f), colors = ButtonDefaults.outlinedButtonColors(contentColor = UiColors.accent)) {
@@ -2457,26 +2525,43 @@ private fun DownloadsScreen(
             }
         } else {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                seriesGroups.values.forEach { episodes ->
-                    val first = episodes.first()
-                    val groupKey = "${first.seriesTitle.lowercase()}::${first.seasonNumber}"
-                    item(key = "series-$groupKey") {
-                        SeriesDownloadGroup(
-                            seriesTitle = first.seriesTitle,
-                            seasonNumber = first.seasonNumber,
-                            episodes = episodes,
-                            expanded = groupKey in expandedSeries,
-                            onToggle = {
-                                expandedSeries = if (groupKey in expandedSeries) expandedSeries - groupKey else expandedSeries + groupKey
-                            },
-                            context = context,
-                            onPlayOffline = onPlayOffline,
-                            onPlayStreaming = onPlayStreaming,
-                            onShareOffline = { file, title ->
-                                localTransferFile = SharedVideo(file, title)
-                                localTransferMode = "Partager"
-                            }
-                        )
+                if (selectedSeriesTitle == null) {
+                    seriesGroups.values.forEach { episodes ->
+                        val first = episodes.first()
+                        item(key = "series-${first.seriesTitle.lowercase()}") {
+                            SeriesLibraryCard(
+                                seriesTitle = first.seriesTitle,
+                                episodes = episodes,
+                                onClick = { selectedSeriesTitle = first.seriesTitle }
+                            )
+                        }
+                    }
+                } else {
+                    val selectedEpisodes = seriesGroups[selectedSeriesTitle!!.lowercase()].orEmpty()
+                    selectedEpisodes.groupBy { it.seasonNumber }.toSortedMap().forEach { (seasonNumber, episodes) ->
+                        item(key = "season-${selectedSeriesTitle!!.lowercase()}-$seasonNumber") {
+                            MovieHubText(
+                                "Saison $seasonNumber",
+                                color = UiColors.text,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+                            )
+                            SeriesDownloadGroup(
+                                seriesTitle = selectedSeriesTitle!!,
+                                seasonNumber = seasonNumber,
+                                episodes = episodes,
+                                expanded = true,
+                                onToggle = {},
+                                context = context,
+                                onPlayOffline = onPlayOffline,
+                                onPlayStreaming = onPlayStreaming,
+                                onShareOffline = { file, title ->
+                                    localTransferFile = SharedVideo(file, title)
+                                    localTransferMode = "Partager"
+                                }
+                            )
+                        }
                     }
                 }
                 items(importedVideos, key = { "shared-${it.file.absolutePath}" }) { video ->
