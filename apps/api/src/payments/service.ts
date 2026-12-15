@@ -33,8 +33,8 @@ export class SubscriptionPaymentService {
   }) {
     const config = SUBSCRIPTION_PLANS[input.plan];
     if (!config) throw new ValidationError('Forfait Premium invalide');
-    if (input.paymentMethod !== 'moncash' && input.paymentMethod !== 'natcash') {
-      throw new ValidationError('Choisissez MonCash ou NatCash');
+    if (!['moncash', 'natcash', 'card'].includes(input.paymentMethod)) {
+      throw new ValidationError('Choisissez MonCash, NatCash ou carte bancaire');
     }
 
     const purchaser = await this.db.user.findUnique({
