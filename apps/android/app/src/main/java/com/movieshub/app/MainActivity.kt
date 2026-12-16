@@ -632,21 +632,25 @@ private fun MoviesHubApp(
     var favoriteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     LaunchedEffect(Unit) {
-        delay(1400)
+        // Show the real app shell immediately; load independent catalogue requests together.
         splash = false
         loading = true
-        runCatching { MoviesHubApi.home() }
-            .onSuccess { media = it; error = null }
-            .onFailure { error = "Connexion à l’API indisponible"; media = emptyList() }
-        runCatching { MoviesHubApi.genres() }
-            .onSuccess { genres = it }
+        kotlinx.coroutines.coroutineScope {
+            val homeRequest = async { runCatching { MoviesHubApi.home() } }
+            val genresRequest = async { runCatching { MoviesHubApi.genres() } }
+            homeRequest.await()
+                .onSuccess { media = it; error = null }
+                .onFailure { error = "Connexion à l’API indisponible"; media = emptyList() }
+            genresRequest.await()
+                .onSuccess { genres = it }
+        }
         loading = false
     }
 
     val systemDark = isSystemInDarkTheme()
     val useDark = when (themeMode) { "Clair" -> false; "Système" -> systemDark; else -> true }
     val palette = if (useDark) {
-        MoviePalette(Color(0xFF080A0F), Color(0xFF171C25), Color(0xFFE8B957), Color(0xFFB0B8C5), Color(0xFFF7F5F0))
+        MoviePalette(Color(0xFF07090D), Color(0xFF131720), Color(0xFFF2C344), Color(0xFFADB4C0), Color(0xFFF8F7F3))
     } else {
         MoviePalette(Color(0xFFF4F1E9), Color.White, Color(0xFF9A6500), Color(0xFF68645C), Color(0xFF191919))
     }
@@ -676,7 +680,7 @@ private fun MoviesHubApp(
             ) { padding ->
                 Box(
                     Modifier.fillMaxSize()
-                        .background(Brush.verticalGradient(listOf(Color(0xFF090B11), Color(0xFF111722), Color(0xFF080A0F))))
+                        .background(Brush.verticalGradient(listOf(Color(0xFF07090D), Color(0xFF10141D), Color(0xFF07090D))))
                         .padding(padding)
                 ) {
                     when (screen) {
