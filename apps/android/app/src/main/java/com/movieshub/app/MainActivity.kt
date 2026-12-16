@@ -2213,7 +2213,8 @@ private fun SeriesDownloadGroup(
     context: Context,
     onPlayOffline: (String, String) -> Unit,
     onPlayStreaming: (String, String) -> Unit,
-    onShareOffline: (File, String) -> Unit
+    onShareOffline: (File, String) -> Unit,
+    showHeader: Boolean = true
 ) {
     val ordered = episodes.sortedBy { it.episodeNumber }
     val completed = ordered.count { it.info.state == WorkInfo.State.SUCCEEDED }
@@ -2225,7 +2226,7 @@ private fun SeriesDownloadGroup(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(12.dp)) {
-            Row(
+            if (showHeader) Row(
                 Modifier.fillMaxWidth().clickable(onClick = onToggle),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -2256,20 +2257,24 @@ private fun SeriesDownloadGroup(
                 )
             }
             if (expanded) {
-                HorizontalDivider(color = Color(0xFF303640), modifier = Modifier.padding(vertical = 10.dp))
+                if (showHeader) HorizontalDivider(color = Color(0xFF303640), modifier = Modifier.padding(vertical = 10.dp))
                 ordered.forEach { entry ->
                     val info = entry.info
                     val title = info.downloadTitle()
-                    val label = info.outputData.getString("versionLabel")
+                    val label = (info.outputData.getString("versionLabel")
                         ?: info.progress.getString("versionLabel")
-                        ?: info.tagValue("versionLabel:") ?: "Vidéo"
+                        ?: info.tagValue("versionLabel:"))
+                        ?.takeIf { it.isNotBlank() && it != "null" } ?: "Vidéo"
                     val posterUrl = info.progress.getString("posterUrl") ?: info.tagValue("posterUrl:")
                     val percent = info.progress.getInt(
                         "progressPercent",
                         if (info.state == WorkInfo.State.SUCCEEDED) 100 else 0
                     )
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF202630))
+                            .padding(horizontal = 9.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -2559,7 +2564,8 @@ private fun DownloadsScreen(
                                 onShareOffline = { file, title ->
                                     localTransferFile = SharedVideo(file, title)
                                     localTransferMode = "Partager"
-                                }
+                                },
+                                showHeader = false
                             )
                         }
                     }
