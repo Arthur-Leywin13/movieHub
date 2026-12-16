@@ -389,6 +389,10 @@ internal object MoviesHubApi {
         parseMedia(get("/home"))
     }
 
+    suspend fun homeRaw(): String = withContext(Dispatchers.IO) { get("/home") }
+
+    fun parseHome(raw: String): List<MediaItem> = parseMedia(raw)
+
     suspend fun contents(type: String? = null, genre: String? = null): List<MediaItem> = withContext(Dispatchers.IO) {
         val params = mutableListOf<String>()
         type?.let { params += "type=$it" }
@@ -620,7 +624,14 @@ private fun MoviesHubApp(
     var searchText by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf("Tous") }
     var genres by remember { mutableStateOf<List<Genre>>(emptyList()) }
-    var media by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var media by remember {
+        mutableStateOf(
+            runCatching {
+                preferences.getString("home_catalogue_cache", null)
+                    ?.let(MoviesHubApi::parseHome).orEmpty()
+            }.getOrDefault(emptyList())
+        )
+    }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -635,13 +646,19 @@ private fun MoviesHubApp(
     LaunchedEffect(Unit) {
         // Show the real app shell immediately; load independent catalogue requests together.
         splash = false
-        loading = true
+        loading = media.isEmpty()
         kotlinx.coroutines.coroutineScope {
-            val homeRequest = async { runCatching { MoviesHubApi.home() } }
+            val homeRequest = async { runCatching { MoviesHubApi.homeRaw() } }
             val genresRequest = async { runCatching { MoviesHubApi.genres() } }
             homeRequest.await()
-                .onSuccess { media = it; error = null }
-                .onFailure { error = "Connexion à l’API indisponible"; media = emptyList() }
+                .onSuccess { raw ->
+                    preferences.edit().putString("home_catalogue_cache", raw).apply()
+                    media = MoviesHubApi.parseHome(raw)
+                    error = null
+                }
+                .onFailure {
+                    if (media.isEmpty()) error = "Connexion à l’API indisponible"
+                }
             genresRequest.await()
                 .onSuccess { genres = it }
         }
