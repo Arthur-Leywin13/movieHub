@@ -646,7 +646,7 @@ private fun MoviesHubApp(
     val systemDark = isSystemInDarkTheme()
     val useDark = when (themeMode) { "Clair" -> false; "Système" -> systemDark; else -> true }
     val palette = if (useDark) {
-        MoviePalette(Color(0xFF050608), Color(0xFF11151B), Color(0xFFFFC94A), Color(0xFF9AA1AC), Color.White)
+        MoviePalette(Color(0xFF080A0F), Color(0xFF171C25), Color(0xFFE8B957), Color(0xFFB0B8C5), Color(0xFFF7F5F0))
     } else {
         MoviePalette(Color(0xFFF4F1E9), Color.White, Color(0xFF9A6500), Color(0xFF68645C), Color(0xFF191919))
     }
@@ -674,7 +674,11 @@ private fun MoviesHubApp(
                     }
                 }
             ) { padding ->
-                Box(Modifier.fillMaxSize().padding(padding)) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(Brush.verticalGradient(listOf(Color(0xFF090B11), Color(0xFF111722), Color(0xFF080A0F))))
+                        .padding(padding)
+                ) {
                     when (screen) {
                         Screen.HOME -> HomeScreen(
                             media, loading, error,
@@ -2270,10 +2274,22 @@ private fun SeriesDownloadGroup(
                         "progressPercent",
                         if (info.state == WorkInfo.State.SUCCEEDED) 100 else 0
                     )
+                    val savedFile = info.outputData.getString("filePath")?.let(::File)
+                    val isReady = info.state == WorkInfo.State.SUCCEEDED && savedFile?.isFile == true
+                    var actionsExpanded by remember(info.id) { mutableStateOf(false) }
                     Row(
                         Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF202630))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color(0xFF202936), Color(0xFF171E29))
+                                )
+                            )
+                            .then(
+                                if (isReady) Modifier.clickable {
+                                    onPlayOffline(savedFile!!.absolutePath, title)
+                                } else Modifier
+                            )
                             .padding(horizontal = 9.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -2331,19 +2347,34 @@ private fun SeriesDownloadGroup(
                                 }
                             }
                             WorkInfo.State.SUCCEEDED -> {
-                                val savedFile = info.outputData.getString("filePath")?.let(::File)
-                                IconButton(
-                                    onClick = { if (savedFile?.isFile == true) onPlayOffline(savedFile.absolutePath, title) },
-                                    enabled = savedFile?.isFile == true
-                                ) { Icon(Icons.Default.PlayArrow, "Lire hors connexion", tint = UiColors.accent) }
-                                IconButton(
-                                    onClick = { savedFile?.let { onShareOffline(it, title) } },
-                                    enabled = savedFile?.isFile == true
-                                ) { Icon(Icons.Default.Share, "Partager", tint = UiColors.accent) }
-                                IconButton(onClick = {
-                                    savedFile?.delete()
-                                    WorkManager.getInstance(context).pruneWork()
-                                }) { Icon(Icons.Default.DeleteOutline, "Supprimer", tint = MaterialTheme.colorScheme.error) }
+                                Box {
+                                    IconButton(
+                                        onClick = { actionsExpanded = true },
+                                        enabled = savedFile?.isFile == true
+                                    ) { Icon(Icons.Default.MoreVert, "Plus d’options", tint = UiColors.text) }
+                                    DropdownMenu(
+                                        expanded = actionsExpanded,
+                                        onDismissRequest = { actionsExpanded = false }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("Partager") },
+                                            leadingIcon = { Icon(Icons.Default.Share, null) },
+                                            onClick = {
+                                                actionsExpanded = false
+                                                savedFile?.let { onShareOffline(it, title) }
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Supprimer") },
+                                            leadingIcon = { Icon(Icons.Default.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
+                                            onClick = {
+                                                actionsExpanded = false
+                                                savedFile?.delete()
+                                                WorkManager.getInstance(context).pruneWork()
+                                            }
+                                        )
+                                    }
+                                }
                             }
                             WorkInfo.State.CANCELLED, WorkInfo.State.FAILED -> {
                                 val versionId = info.progress.getString("versionId") ?: info.tagValue("versionId:")
