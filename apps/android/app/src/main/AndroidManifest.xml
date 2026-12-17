@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Start.io COPPA guidance: remove this permission from the merged manifest. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
@@ -12,6 +13,13 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="true">
+        <!-- Start.io: mixed audience; conservatively treat all users as child-directed until a compliant age gate exists. -->
+        <meta-data android:name="com.startapp.sdk.APPLICATION_ID" android:value="211966519" />
+        <meta-data android:name="com.startapp.sdk.MIXED_AUDIENCE" android:value="true" />
+        <meta-data android:name="com.startapp.sdk.CHILD_DIRECTED" android:value="true" />
+        <!-- No launch, return, or automatic ads; placements will be triggered manually at safe transitions. -->
+        <meta-data android:name="com.startapp.sdk.SPLASH_ENABLED" android:value="false" />
+        <meta-data android:name="com.startapp.sdk.RETURN_ADS_ENABLED" android:value="false" />
         <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode" />
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
