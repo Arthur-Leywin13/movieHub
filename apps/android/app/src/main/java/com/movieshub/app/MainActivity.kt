@@ -1890,7 +1890,7 @@ private fun DetailScreen(
                 }
             }
             Spacer(Modifier.height(9.dp))
-remove bottom favorite action            MovieHubText(
+            MovieHubText(
                 "Télécharge une version pour la regarder hors connexion.",
                 color = UiColors.muted, fontSize = 11.sp, lineHeight = 16.sp
             )
@@ -2280,6 +2280,7 @@ private fun WorkInfo.seriesDownloadEntry(): SeriesDownloadEntry? {
     )
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun SeriesDownloadGroup(
     seriesTitle: String,
