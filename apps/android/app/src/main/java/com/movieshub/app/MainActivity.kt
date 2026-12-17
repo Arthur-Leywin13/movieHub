@@ -2915,9 +2915,6 @@ private fun ProfileScreen(session: AuthSessionData?, onLogin: () -> Unit, onFavo
                     Button(onClick = onLogin, colors = ButtonDefaults.buttonColors(containerColor = UiColors.accent, contentColor = UiColors.background)) {
                         MovieHubText("Se connecter / Créer un compte")
                     }
-                } else {
-                    Spacer(Modifier.height(8.dp))
-                    MovieHubText("Compte connecté", color = UiColors.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
