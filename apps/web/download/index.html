@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#09090d">
+  <meta name="description" content="Télécharge MoviesHub pour Android. Découvre et organise tes films, séries et animés.">
+  <title>MoviesHub — Télécharger pour Android</title>
+  <style>
+    :root{color-scheme:dark;--bg:#09090d;--panel:#121219;--line:#292936;--muted:#a3a3b5;--accent:#a78bfa;--white:#f7f5ff}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 0%,#242039 0%,var(--bg) 55%);color:var(--white);font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;display:grid;place-items:center;padding:28px 18px}
+    main{width:min(100%,560px);text-align:center}.brand{display:inline-flex;align-items:center;gap:12px;margin-bottom:34px;font-weight:800;font-size:1.15rem;letter-spacing:.08em}
+    .logo{width:48px;height:48px;border-radius:15px;display:grid;place-items:center;background:linear-gradient(145deg,#8b5cf6,#433078);font-size:25px;box-shadow:0 10px 35px #8b5cf633}
+    .eyebrow{color:var(--accent);font-size:.75rem;font-weight:700;letter-spacing:.2em;text-transform:uppercase}
+    h1{font-size:clamp(2.6rem,10vw,4.4rem);letter-spacing:-.065em;line-height:1;margin:14px 0}
+    .lead{max-width:430px;margin:0 auto;color:var(--muted);line-height:1.7;font-size:1rem}
+    .panel{margin:34px 0 18px;padding:26px;border:1px solid var(--line);border-radius:24px;background:linear-gradient(160deg,#171722eF,#101017f2);box-shadow:0 24px 80px #0006}
+    .android{font-size:2rem;margin-bottom:12px}.version{font-size:.85rem;color:var(--muted);margin:0 0 20px}
+    .download{display:flex;justify-content:center;align-items:center;gap:10px;width:100%;padding:17px 20px;border-radius:14px;background:#a78bfa;color:#130d22;text-decoration:none;font-weight:800;transition:transform .2s,filter .2s}
+    .download:hover{transform:translateY(-2px);filter:brightness(1.08)}.download:focus-visible{outline:3px solid white;outline-offset:4px}
+    .note{font-size:.78rem;color:var(--muted);line-height:1.6;margin:16px 0 0}
+    .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:left;margin-top:22px}
+    .step{padding:14px 12px;background:#ffffff08;border:1px solid #ffffff12;border-radius:14px;font-size:.78rem;color:var(--muted);line-height:1.5}
+    .step b{display:block;color:var(--white);font-size:.85rem;margin-bottom:5px}
+    footer{color:#777789;font-size:.75rem;margin-top:28px}footer a{color:#b9a6fa;text-decoration:none}
+    @media(max-width:420px){.panel{padding:20px}.steps{grid-template-columns:1fr}.step{display:flex;gap:12px;align-items:center}.step b{margin:0;min-width:78px}}
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand"><span class="logo" aria-hidden="true">M</span><span>MOVIESHUB</span></div>
+    <div class="eyebrow">L'expérience Android</div>
+    <h1>Tout ton univers<br>au même endroit.</h1>
+    <p class="lead">Retrouve tes films, séries et animés dans une seule application pensée pour Android.</p>
+    <section class="panel" aria-label="Téléchargement MoviesHub">
+      <div class="android" aria-hidden="true">🤖</div>
+      <div class="eyebrow">Application Android</div>
+      <h2>MoviesHub pour Android</h2>
+      <p class="version">Fichier d'installation APK · Téléchargement gratuit</p>
+      <a class="download" href="https://github.com/Arthur-Leywin13/movieHub/releases/latest/download/MoviesHub.apk">
+        <span aria-hidden="true">↓</span> Télécharger l'APK
+      </a>
+      <p class="note">Le téléchargement provient des publications officielles de MoviesHub sur GitHub. Android peut demander l'autorisation d'installer des applications provenant de cette source.</p>
+      <div class="steps">
+        <div class="step"><b>01 · Télécharger</b>Appuie sur le bouton ci-dessus.</div>
+        <div class="step"><b>02 · Installer</b>Ouvre le fichier APK téléchargé.</div>
+        <div class="step"><b>03 · Profiter</b>Lance MoviesHub sur ton téléphone.</div>
+      </div>
+    </section>
+    <footer>© MoviesHub · <a href="https://github.com/Arthur-Leywin13/movieHub">Projet GitHub</a></footer>
+  </main>
+</body>
+</html>
