@@ -2768,6 +2768,8 @@ private fun DownloadsScreen(
                                     if (info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED || info.state == WorkInfo.State.BLOCKED) {
                                         MovieHubText(if (info.state == WorkInfo.State.RUNNING) "Téléchargement en cours" else "En attente du réseau", color = UiColors.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                         MovieHubText("$percent %", color = UiColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                    } else if (info.state == WorkInfo.State.CANCELLED) {
+                                        MovieHubText("En pause • $percent % conservés", color = UiColors.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }
