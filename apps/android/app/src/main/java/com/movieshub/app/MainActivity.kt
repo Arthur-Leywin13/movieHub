@@ -3318,7 +3318,7 @@ private fun SettingsScreen(
         listOf("Sombre", "Clair", "Système").forEach { option ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                    .background(if (themeMode == option) UiColors.accent.copy(alpha = if (useDark) 0.14f else 0.16f) else UiColors.panel)
+                    .background(if (themeMode == option) UiColors.selected else UiColors.panel)
                     .clickable { onThemeChange(option) }.padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
