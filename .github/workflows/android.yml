@@ -45,13 +45,13 @@ jobs:
           echo "Permanent PKCS12 signing key restored."
       - name: Assemble signed release APK
         if: github.event_name != 'pull_request'
-        run: gradle -p apps/android assembleRelease -PmovieshubApiBaseUrl=https://moviehub-production-e674b6df.up.railway.app
+        run: gradle -p apps/android assembleRelease -PmovieshubVersionCode=${{ github.run_number }} -PmovieshubApiBaseUrl=https://moviehub-production-e674b6df.up.railway.app
       - name: Assemble debug APK for pull requests
         if: github.event_name == 'pull_request'
-        run: gradle -p apps/android assembleDebug -PmovieshubApiBaseUrl=https://moviehub-production-e674b6df.up.railway.app
+        run: gradle -p apps/android assembleDebug -PmovieshubVersionCode=${{ github.run_number }} -PmovieshubApiBaseUrl=https://moviehub-production-e674b6df.up.railway.app
       - name: Export signing fingerprints
         if: github.event_name != 'pull_request'
-        run: gradle -p apps/android :app:signingReport | tee signing-report.txt
+        run: gradle -p apps/android :app:signingReport -PmovieshubVersionCode=${{ github.run_number }} | tee signing-report.txt
       - name: Upload signing report
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
