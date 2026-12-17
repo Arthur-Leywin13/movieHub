@@ -109,6 +109,9 @@ private object UiColors {
     val accent: Color @Composable get() = LocalMoviePalette.current.accent
     val muted: Color @Composable get() = LocalMoviePalette.current.muted
     val text: Color @Composable get() = LocalMoviePalette.current.text
+    val surfaceAlt: Color @Composable get() = if (background == Color(0xFF07090D)) Color(0xFF202630) else Color(0xFFE8E4DB)
+    val border: Color @Composable get() = if (background == Color(0xFF07090D)) UiColors.border else Color(0xFFD8D2C7)
+    val selected: Color @Composable get() = accent.copy(alpha = if (background == Color(0xFF07090D)) 0.14f else 0.16f)
 }
 
 class MainActivity : ComponentActivity() {
@@ -1446,7 +1449,7 @@ private fun MediaPoster(item: MediaItem, onClick: () -> Unit) {
     ) {
         Box(
             Modifier.size(76.dp, 104.dp).clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF202630))
+                .background(UiColors.surfaceAlt)
         ) {
             if (!item.poster.isNullOrBlank()) {
                 AsyncImage(item.poster, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -1543,7 +1546,7 @@ private fun CategoriesScreen(
                                     contentScale = ContentScale.Crop
                                 )
                             } else {
-                                Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF302719), UiColors.panel))))
+                                Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(UiColors.surfaceAlt, UiColors.panel))))
                             }
                             Box(
                                 Modifier.fillMaxSize().background(
@@ -1844,7 +1847,7 @@ private fun DetailScreen(
                             } else {
                                 Box(
                                     Modifier.width(76.dp).height(108.dp).clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFF202630)),
+                                        .background(UiColors.surfaceAlt),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(Icons.Default.Movie, null, tint = UiColors.accent, modifier = Modifier.size(30.dp))
@@ -2000,7 +2003,7 @@ private fun BulkEpisodeDownloadScreen(
                             AsyncImage(model = poster, contentDescription = "Épisode ${episode.number}",
                                 modifier = Modifier.width(88.dp).height(116.dp).clip(RoundedCornerShape(9.dp)), contentScale = ContentScale.Crop)
                         } else {
-                            Box(Modifier.width(88.dp).height(116.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF202630)), contentAlignment = Alignment.Center) {
+                            Box(Modifier.width(88.dp).height(116.dp).clip(RoundedCornerShape(9.dp)).background(UiColors.surfaceAlt), contentAlignment = Alignment.Center) {
                                 MovieHubText("E${episode.number.toString().padStart(2, '0')}", color = UiColors.accent, fontWeight = FontWeight.Bold)
                             }
                         }
@@ -2360,7 +2363,7 @@ private fun SeriesDownloadGroup(
                 } else {
                     Box(
                         Modifier.width(66.dp).height(92.dp).clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF202630)),
+                            .background(UiColors.surfaceAlt),
                         contentAlignment = Alignment.Center
                     ) { Icon(Icons.Default.Movie, null, tint = UiColors.accent, modifier = Modifier.size(28.dp)) }
                 }
@@ -2376,7 +2379,7 @@ private fun SeriesDownloadGroup(
                 )
             }
             if (expanded) {
-                if (showHeader) HorizontalDivider(color = Color(0xFF303640), modifier = Modifier.padding(vertical = 10.dp))
+                if (showHeader) HorizontalDivider(color = UiColors.border, modifier = Modifier.padding(vertical = 10.dp))
                 ordered.forEach { entry ->
                     val info = entry.info
                     val title = info.downloadTitle()
@@ -2411,7 +2414,7 @@ private fun SeriesDownloadGroup(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Box(
-                            Modifier.width(66.dp).height(92.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF202630)),
+                            Modifier.width(66.dp).height(92.dp).clip(RoundedCornerShape(8.dp)).background(UiColors.surfaceAlt),
                             contentAlignment = Alignment.Center
                         ) {
                             if (!posterUrl.isNullOrBlank()) {
@@ -2436,7 +2439,7 @@ private fun SeriesDownloadGroup(
                             when (info.state) {
                                 WorkInfo.State.RUNNING -> {
                                     MovieHubText("Téléchargement • $percent %", color = UiColors.accent, fontSize = 10.sp)
-                                    LinearProgressIndicator(progress = { percent / 100f }, color = UiColors.accent, trackColor = Color(0xFF303640), modifier = Modifier.fillMaxWidth())
+                                    LinearProgressIndicator(progress = { percent / 100f }, color = UiColors.accent, trackColor = UiColors.border, modifier = Modifier.fillMaxWidth())
                                 }
                                 WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED ->
                                     MovieHubText("En attente du réseau", color = UiColors.muted, fontSize = 10.sp)
@@ -2502,7 +2505,7 @@ private fun SeriesDownloadGroup(
                             }
                         }
                     }
-                    if (entry != ordered.last()) HorizontalDivider(color = Color(0xFF252B34))
+                    if (entry != ordered.last()) HorizontalDivider(color = UiColors.border)
                 }
             }
         }
@@ -2547,7 +2550,7 @@ private fun SeriesLibraryCard(
                 )
             } else {
                 Box(
-                    Modifier.width(104.dp).height(82.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF202630)),
+                    Modifier.width(104.dp).height(82.dp).clip(RoundedCornerShape(9.dp)).background(UiColors.surfaceAlt),
                     contentAlignment = Alignment.Center
                 ) { Icon(Icons.Default.LiveTv, null, tint = UiColors.accent, modifier = Modifier.size(30.dp)) }
             }
@@ -2756,7 +2759,7 @@ private fun DownloadsScreen(
                                         contentScale = ContentScale.Crop
                                     )
                                 } else {
-                                    Box(Modifier.width(88.dp).height(124.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF202630)), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.width(88.dp).height(124.dp).clip(RoundedCornerShape(10.dp)).background(UiColors.surfaceAlt), contentAlignment = Alignment.Center) {
                                         Icon(Icons.Default.Movie, null, tint = UiColors.accent, modifier = Modifier.size(30.dp))
                                     }
                                 }
@@ -2771,7 +2774,7 @@ private fun DownloadsScreen(
                             }
                             when (info.state) {
                                 WorkInfo.State.RUNNING, WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> {
-                                    LinearProgressIndicator(progress = { percent / 100f }, color = UiColors.accent, trackColor = Color(0xFF303640), modifier = Modifier.fillMaxWidth())
+                                    LinearProgressIndicator(progress = { percent / 100f }, color = UiColors.accent, trackColor = UiColors.border, modifier = Modifier.fillMaxWidth())
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                         MovieHubText(if (info.state == WorkInfo.State.RUNNING) "Progression" else "En attente du réseau…", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
                                         val versionId = info.progress.getString("versionId") ?: info.tagValue("versionId:")
@@ -3006,7 +3009,7 @@ private fun ProfileScreen(session: AuthSessionData?, onLogin: () -> Unit, onFavo
                 MovieHubText("Gestion des appareils", color = UiColors.text, modifier = Modifier.weight(1f))
                 Icon(Icons.Default.ChevronRight, null, tint = UiColors.accent)
             }
-            HorizontalDivider(color = Color(0xFF242932))
+            HorizontalDivider(color = UiColors.border)
         }
         if (session != null) {
             Spacer(Modifier.height(12.dp))
@@ -3020,14 +3023,14 @@ private fun ProfileScreen(session: AuthSessionData?, onLogin: () -> Unit, onFavo
                 MovieHubText(label, color = UiColors.text, modifier = Modifier.weight(1f))
                 Icon(Icons.Default.ChevronRight, null, tint = UiColors.accent)
             }
-            HorizontalDivider(color = Color(0xFF242932))
+            HorizontalDivider(color = UiColors.border)
         }
         Row(Modifier.fillMaxWidth().clickable(onClick = onSettings).padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Settings, null, tint = UiColors.accent); Spacer(Modifier.width(12.dp))
             MovieHubText("Paramètres", color = UiColors.text, modifier = Modifier.weight(1f))
             Icon(Icons.Default.ChevronRight, null, tint = UiColors.accent)
         }
-        HorizontalDivider(color = Color(0xFF242932))
+        HorizontalDivider(color = UiColors.border)
         Spacer(Modifier.height(12.dp))
         SocialLinksSection()
         Spacer(Modifier.height(12.dp))
@@ -3036,7 +3039,7 @@ private fun ProfileScreen(session: AuthSessionData?, onLogin: () -> Unit, onFavo
                 MovieHubText(label, color = UiColors.text, modifier = Modifier.weight(1f))
                 Icon(Icons.Default.ChevronRight, null, tint = UiColors.accent)
             }
-            HorizontalDivider(color = Color(0xFF242932))
+            HorizontalDivider(color = UiColors.border)
         }
     }
     if (deviceDialog) {
