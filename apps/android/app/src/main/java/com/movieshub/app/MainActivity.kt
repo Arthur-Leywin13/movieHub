@@ -21,6 +21,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -79,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -388,6 +390,10 @@ internal object MoviesHubApi {
         parseMedia(get("/home"))
     }
 
+    suspend fun homeRaw(): String = withContext(Dispatchers.IO) { get("/home") }
+
+    fun parseHome(raw: String): List<MediaItem> = parseMedia(raw)
+
     suspend fun contents(type: String? = null, genre: String? = null): List<MediaItem> = withContext(Dispatchers.IO) {
         val params = mutableListOf<String>()
         type?.let { params += "type=$it" }
@@ -615,11 +621,19 @@ private fun MoviesHubApp(
     var offlinePlaybackPath by remember { mutableStateOf<String?>(null) }
     var offlinePlaybackTitle by remember { mutableStateOf<String?>(null) }
     var streamingPlaybackUrl by remember { mutableStateOf<String?>(null) }
+    var playbackProgressId by remember { mutableStateOf<String?>(null) }
     var detailLoading by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf("Tous") }
     var genres by remember { mutableStateOf<List<Genre>>(emptyList()) }
-    var media by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var media by remember {
+        mutableStateOf(
+            runCatching {
+                preferences.getString("home_catalogue_cache", null)
+                    ?.let(MoviesHubApi::parseHome).orEmpty()
+            }.getOrDefault(emptyList())
+        )
+    }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -631,22 +645,42 @@ private fun MoviesHubApp(
     var historyProgress by remember { mutableStateOf<Map<String, Pair<Int, Int>>>(emptyMap()) }
     var favoriteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
+    LaunchedEffect(session?.user?.id) {
+        val current = session ?: return@LaunchedEffect
+        runCatching { MoviesHubApi.authorizedGet("/me/favorites", current) }
+            .onSuccess { (updated, raw) ->
+                session = updated
+                SecureSessionStore.save(context, updated)
+                favoriteIds = MoviesHubApi.parseAccountItems(raw).map { it.id }.toSet()
+            }
+    }
+
     LaunchedEffect(Unit) {
-        delay(1400)
+        // Show the real app shell immediately; load independent catalogue requests together.
         splash = false
-        loading = true
-        runCatching { MoviesHubApi.home() }
-            .onSuccess { media = it; error = null }
-            .onFailure { error = "Connexion à l’API indisponible"; media = emptyList() }
-        runCatching { MoviesHubApi.genres() }
-            .onSuccess { genres = it }
+        loading = media.isEmpty()
+        kotlinx.coroutines.coroutineScope {
+            val homeRequest = async { runCatching { MoviesHubApi.homeRaw() } }
+            val genresRequest = async { runCatching { MoviesHubApi.genres() } }
+            homeRequest.await()
+                .onSuccess { raw ->
+                    preferences.edit().putString("home_catalogue_cache", raw).apply()
+                    media = MoviesHubApi.parseHome(raw)
+                    error = null
+                }
+                .onFailure {
+                    if (media.isEmpty()) error = "Connexion à l’API indisponible"
+                }
+            genresRequest.await()
+                .onSuccess { genres = it }
+        }
         loading = false
     }
 
     val systemDark = isSystemInDarkTheme()
     val useDark = when (themeMode) { "Clair" -> false; "Système" -> systemDark; else -> true }
     val palette = if (useDark) {
-        MoviePalette(Color(0xFF050608), Color(0xFF11151B), Color(0xFFFFC94A), Color(0xFF9AA1AC), Color.White)
+        MoviePalette(Color(0xFF07090D), Color(0xFF131720), Color(0xFFF2C344), Color(0xFFADB4C0), Color(0xFFF8F7F3))
     } else {
         MoviePalette(Color(0xFFF4F1E9), Color.White, Color(0xFF9A6500), Color(0xFF68645C), Color(0xFF191919))
     }
@@ -674,7 +708,11 @@ private fun MoviesHubApp(
                     }
                 }
             ) { padding ->
-                Box(Modifier.fillMaxSize().padding(padding)) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(Brush.verticalGradient(listOf(Color(0xFF07090D), Color(0xFF10141D), Color(0xFF07090D))))
+                        .padding(padding)
+                ) {
                     when (screen) {
                         Screen.HOME -> HomeScreen(
                             media, loading, error,
@@ -761,6 +799,19 @@ private fun MoviesHubApp(
                                 navigate(Screen.BULK_DOWNLOAD)
                             },
                             onOpenDownloads = { backStack.clear(); screen = Screen.DOWNLOADS },
+                            onPlayEpisode = { version, title ->
+                                scope.launch {
+                                    runCatching { MoviesHubApi.publicDownloadUrl(version.id) }
+                                        .onSuccess { url ->
+                                            offlinePlaybackPath = null
+                                            streamingPlaybackUrl = url
+                                            offlinePlaybackTitle = title
+                                            playbackProgressId = version.id
+                                            navigate(Screen.PLAYER)
+                                        }
+                                        .onFailure { accountError = "Lecture impossible : ${it.message ?: "lien indisponible"}" }
+                                }
+                            },
                             onFavorite = {
                                 val item = selected
                                 val current = session
@@ -798,6 +849,7 @@ private fun MoviesHubApp(
                             offlineFilePath = offlinePlaybackPath,
                             offlineTitle = offlinePlaybackTitle,
                             streamingUrl = streamingPlaybackUrl,
+                            progressId = playbackProgressId,
                             onBack = { goBack() }
                         )
                         Screen.DOWNLOADS -> DownloadsScreen(
@@ -810,6 +862,7 @@ private fun MoviesHubApp(
                             onNoticeConsumed = { transferNotice = null },
                             onTransferError = { transferNotice = it },
                             onPlayOffline = { path, title ->
+                                playbackProgressId = null
                                 offlinePlaybackPath = path
                                 streamingPlaybackUrl = null
                                 offlinePlaybackTitle = title
@@ -1596,6 +1649,7 @@ private fun DetailScreen(
     onDownload: (VideoVersion, String) -> Unit,
     onBulkDownload: (MediaItem, SeasonItem, List<EpisodeItem>) -> Unit,
     onOpenDownloads: () -> Unit,
+    onPlayEpisode: (VideoVersion, String) -> Unit,
     onFavorite: () -> Unit
 ) {
     var showDownloadPrompt by remember(item?.id) { mutableStateOf(false) }
@@ -1607,6 +1661,8 @@ private fun DetailScreen(
     val selectedEpisodeVersions = remember(item?.id) { mutableStateMapOf<String, Pair<VideoVersion, String>>() }
     var episodesLoading by remember(item?.id) { mutableStateOf(false) }
     var episodesError by remember(item?.id) { mutableStateOf<String?>(null) }
+    val episodeContext = LocalContext.current
+    val episodeProgressPrefs = remember(episodeContext) { episodeContext.getSharedPreferences("moviehub_offline_progress", Context.MODE_PRIVATE) }
     LaunchedEffect(item?.id, item?.seasons) {
         val seasons = item?.seasons.orEmpty()
         episodesBySeason = emptyMap()
@@ -1656,6 +1712,17 @@ private fun DetailScreen(
                     .clip(RoundedCornerShape(50)).background(Color(0x99090B0F))
             ) {
                 Icon(Icons.Default.ArrowBack, "Retour", tint = Color.White)
+            }
+            IconButton(
+                onClick = onFavorite,
+                modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)
+                    .clip(RoundedCornerShape(50)).background(Color(0x99090B0F))
+            ) {
+                Icon(
+                    if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = if (isFavorite) "Retirer des favoris" else "Ajouter aux favoris",
+                    tint = if (isFavorite) UiColors.accent else Color.White
+                )
             }
             Column(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp),
@@ -1714,9 +1781,18 @@ private fun DetailScreen(
                         MovieHubText("Aucun épisode publié pour cette saison.", color = UiColors.muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
                     }
                     seasonEpisodes.forEach { episode ->
+                        val progressVersion = episode.versions.firstOrNull()
+                        val progressKey = progressVersion?.id?.let { "position_${it.hashCode()}" }
+                        val savedPosition = progressKey?.let { episodeProgressPrefs.getLong(it, 0L) } ?: 0L
+                        val savedDuration = progressKey?.let { episodeProgressPrefs.getLong("${it}_duration", 0L) } ?: 0L
+                        val progressFraction = if (savedDuration > 0L) (savedPosition.toFloat() / savedDuration).coerceIn(0f, 1f) else 0f
                         Row(
                             Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp))
-                                .background(UiColors.panel).padding(10.dp),
+                                .background(UiColors.panel)
+                                .clickable(enabled = progressVersion != null) {
+                                    onPlayEpisode(progressVersion!!, "${item?.title ?: "Série"} - Saison ${season.number} - Épisode ${episode.number}")
+                                }
+                                .padding(10.dp),
                             verticalAlignment = Alignment.Top
                         ) {
                             val episodePoster = episode.poster ?: item?.poster
@@ -1744,6 +1820,15 @@ private fun DetailScreen(
                                 }
                                 episode.description?.takeIf { it.isNotBlank() }?.let { MovieHubText(it, color = UiColors.muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 4.dp), maxLines = 3) }
                                 episode.durationSeconds?.let { MovieHubText("${it / 60} min", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) }
+                                if (progressFraction > 0f && progressFraction < 0.98f) {
+                                    Spacer(Modifier.height(5.dp))
+                                    Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF343B46))) {
+                                        Box(Modifier.fillMaxWidth(progressFraction).fillMaxHeight().background(UiColors.accent))
+                                    }
+                                    MovieHubText("Reprendre • ${(progressFraction * 100).toInt()} %", color = UiColors.accent, fontSize = 10.sp)
+                                } else if (progressFraction >= 0.98f) {
+                                    MovieHubText("Épisode terminé", color = UiColors.accent, fontSize = 10.sp)
+                                }
                                 if (episode.versions.isEmpty()) {
                                     MovieHubText("Aucune version vidéo publiée.", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                                 } else episode.versions.forEach { version ->
@@ -1805,17 +1890,6 @@ private fun DetailScreen(
                 }
             }
             Spacer(Modifier.height(9.dp))
-            OutlinedButton(
-                onClick = onFavorite,
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-                shape = RoundedCornerShape(13.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = UiColors.accent)
-            ) {
-                Icon(if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null)
-                Spacer(Modifier.width(7.dp))
-                MovieHubText(if (isFavorite) "Retirer des favoris" else "Ajouter aux favoris")
-            }
-            Spacer(Modifier.height(10.dp))
             MovieHubText(
                 "Télécharge une version pour la regarder hors connexion.",
                 color = UiColors.muted, fontSize = 11.sp, lineHeight = 16.sp
@@ -1928,6 +2002,7 @@ private fun PlayerScreen(
     offlineFilePath: String?,
     offlineTitle: String?,
     streamingUrl: String?,
+    progressId: String?,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1936,7 +2011,9 @@ private fun PlayerScreen(
     val file = remember(offlineFilePath) { offlineFilePath?.let(::File) }
     val playableFile = remember(file) { file?.takeIf { it.isFile && it.canRead() } }
     val prefs = remember(context) { context.getSharedPreferences("moviehub_offline_progress", Context.MODE_PRIVATE) }
-    val key = remember(file) { file?.absolutePath?.hashCode()?.let { "position_$it" } }
+    val key = remember(file, progressId) {
+        progressId?.let { "position_${it.hashCode()}" } ?: file?.absolutePath?.hashCode()?.let { "position_$it" }
+    }
     var resumeMs by remember(key) { mutableLongStateOf(key?.let { prefs.getLong(it, 0L) } ?: 0L) }
     val videoUri = remember(playableFile, streamingUrl) { streamingUrl ?: playableFile?.toURI()?.toString() }
     val error = when {
@@ -1992,7 +2069,7 @@ private fun PlayerScreen(
             val player = remember(videoUri) {
                 ExoPlayer.Builder(context).build().apply {
                     setMediaItem(PlayerMediaItem.fromUri(videoUri))
-                    if (streamingUrl == null && resumeMs > 5_000L) seekTo(resumeMs)
+                    if (resumeMs > 5_000L) seekTo(resumeMs)
                     prepare()
                     playWhenReady = true
                 }
@@ -2203,6 +2280,7 @@ private fun WorkInfo.seriesDownloadEntry(): SeriesDownloadEntry? {
     )
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun SeriesDownloadGroup(
     seriesTitle: String,
@@ -2213,7 +2291,8 @@ private fun SeriesDownloadGroup(
     context: Context,
     onPlayOffline: (String, String) -> Unit,
     onPlayStreaming: (String, String) -> Unit,
-    onShareOffline: (File, String) -> Unit
+    onShareOffline: (File, String) -> Unit,
+    showHeader: Boolean = true
 ) {
     val ordered = episodes.sortedBy { it.episodeNumber }
     val completed = ordered.count { it.info.state == WorkInfo.State.SUCCEEDED }
@@ -2225,7 +2304,7 @@ private fun SeriesDownloadGroup(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(12.dp)) {
-            Row(
+            if (showHeader) Row(
                 Modifier.fillMaxWidth().clickable(onClick = onToggle),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -2256,20 +2335,37 @@ private fun SeriesDownloadGroup(
                 )
             }
             if (expanded) {
-                HorizontalDivider(color = Color(0xFF303640), modifier = Modifier.padding(vertical = 10.dp))
+                if (showHeader) HorizontalDivider(color = Color(0xFF303640), modifier = Modifier.padding(vertical = 10.dp))
                 ordered.forEach { entry ->
                     val info = entry.info
                     val title = info.downloadTitle()
-                    val label = info.outputData.getString("versionLabel")
+                    val label = (info.outputData.getString("versionLabel")
                         ?: info.progress.getString("versionLabel")
-                        ?: info.tagValue("versionLabel:") ?: "Vidéo"
+                        ?: info.tagValue("versionLabel:"))
+                        ?.takeIf { it.isNotBlank() && it != "null" } ?: "Vidéo"
                     val posterUrl = info.progress.getString("posterUrl") ?: info.tagValue("posterUrl:")
                     val percent = info.progress.getInt(
                         "progressPercent",
                         if (info.state == WorkInfo.State.SUCCEEDED) 100 else 0
                     )
+                    val savedFile = info.outputData.getString("filePath")?.let(::File)
+                    val isReady = info.state == WorkInfo.State.SUCCEEDED && savedFile?.isFile == true
+                    var actionsExpanded by remember(info.id) { mutableStateOf(false) }
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color(0xFF202936), Color(0xFF171E29))
+                                )
+                            )
+                            .then(
+                                if (isReady) Modifier.combinedClickable(
+                                    onClick = { onPlayOffline(savedFile!!.absolutePath, title) },
+                                    onLongClick = { actionsExpanded = true }
+                                ) else Modifier
+                            )
+                            .padding(horizontal = 9.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -2326,19 +2422,34 @@ private fun SeriesDownloadGroup(
                                 }
                             }
                             WorkInfo.State.SUCCEEDED -> {
-                                val savedFile = info.outputData.getString("filePath")?.let(::File)
-                                IconButton(
-                                    onClick = { if (savedFile?.isFile == true) onPlayOffline(savedFile.absolutePath, title) },
-                                    enabled = savedFile?.isFile == true
-                                ) { Icon(Icons.Default.PlayArrow, "Lire hors connexion", tint = UiColors.accent) }
-                                IconButton(
-                                    onClick = { savedFile?.let { onShareOffline(it, title) } },
-                                    enabled = savedFile?.isFile == true
-                                ) { Icon(Icons.Default.Share, "Partager", tint = UiColors.accent) }
-                                IconButton(onClick = {
-                                    savedFile?.delete()
-                                    WorkManager.getInstance(context).pruneWork()
-                                }) { Icon(Icons.Default.DeleteOutline, "Supprimer", tint = MaterialTheme.colorScheme.error) }
+                                Box {
+                                    IconButton(
+                                        onClick = { actionsExpanded = true },
+                                        enabled = savedFile?.isFile == true
+                                    ) { Icon(Icons.Default.MoreVert, "Plus d’options", tint = UiColors.text) }
+                                    DropdownMenu(
+                                        expanded = actionsExpanded,
+                                        onDismissRequest = { actionsExpanded = false }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("Partager") },
+                                            leadingIcon = { Icon(Icons.Default.Share, null) },
+                                            onClick = {
+                                                actionsExpanded = false
+                                                savedFile?.let { onShareOffline(it, title) }
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Supprimer") },
+                                            leadingIcon = { Icon(Icons.Default.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
+                                            onClick = {
+                                                actionsExpanded = false
+                                                savedFile?.delete()
+                                                WorkManager.getInstance(context).pruneWork()
+                                            }
+                                        )
+                                    }
+                                }
                             }
                             WorkInfo.State.CANCELLED, WorkInfo.State.FAILED -> {
                                 val versionId = info.progress.getString("versionId") ?: info.tagValue("versionId:")
@@ -2559,7 +2670,8 @@ private fun DownloadsScreen(
                                 onShareOffline = { file, title ->
                                     localTransferFile = SharedVideo(file, title)
                                     localTransferMode = "Partager"
-                                }
+                                },
+                                showHeader = false
                             )
                         }
                     }
