@@ -880,15 +880,14 @@ private fun MoviesHubApp(
                             onBack = {
                                 goBack()
                                 val current = session
-                                if (current == null) {
-                                    (context.findActivity() as? MainActivity)?.showTransitionAdIfAllowed()
-                                } else {
-                                    scope.launch {
-                                        val mayShowAd = runCatching {
-                                            val (_, raw) = MoviesHubApi.authorizedGet("/me/subscription", current)
-                                            !JSONObject(raw).optJSONObject("benefits")?.optBoolean("adsDisabled", false).orFalse()
-                                        }.getOrDefault(false)
-                                        if (mayShowAd) (context.findActivity() as? MainActivity)?.showTransitionAdIfAllowed()
+                                scope.launch {
+                                    val mayShowAd = if (current == null) true else runCatching {
+                                        val (_, raw) = MoviesHubApi.authorizedGet("/me/subscription", current)
+                                        !JSONObject(raw).optJSONObject("benefits")?.optBoolean("adsDisabled", false).orFalse()
+                                    }.getOrDefault(false)
+                                    if (mayShowAd) {
+                                        delay(500)
+                                        (context.findActivity() as? MainActivity)?.showTransitionAdIfAllowed()
                                     }
                                 }
                             }
@@ -1132,7 +1131,7 @@ private fun SplashScreen() {
             )
             MovieHubText("Tes films, séries et animés\nau même endroit", color = UiColors.text, fontSize = 14.sp, lineHeight = 21.sp)
             Spacer(Modifier.height(95.dp))
-            LinearProgressIndicator(color = UiColors.accent, trackColor = Color(0xFF332B1B), modifier = Modifier.width(170.dp))
+            LinearProgressIndicator(color = UiColors.accent, trackColor = UiColors.border, modifier = Modifier.width(170.dp))
             MovieHubText("Chargement…", color = UiColors.muted, fontSize = 12.sp)
         }
     }
@@ -2400,7 +2399,7 @@ private fun SeriesDownloadGroup(
                             .clip(RoundedCornerShape(14.dp))
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(Color(0xFF202936), Color(0xFF171E29))
+                                    listOf(UiColors.surfaceAlt, UiColors.panel)
                                 )
                             )
                             .then(
