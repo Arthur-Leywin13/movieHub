@@ -91,6 +91,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.io.File
 import java.util.concurrent.TimeUnit
+import com.startapp.sdk.adsbase.StartAppAd
 
 private data class MoviePalette(
     val background: Color,
@@ -114,6 +115,15 @@ class MainActivity : ComponentActivity() {
     private val incomingShareUri = mutableStateOf<Uri?>(null)
     private val openDownloadsFromIntent = mutableStateOf(false)
     var playerScreenVisible: Boolean = false
+
+    fun showTransitionAdIfAllowed() {
+        if (isFinishing || isDestroyed || playerScreenVisible) return
+        val prefs = getSharedPreferences("moviehub_ad_prefs", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong("last_interstitial_at", 0L) < 5 * 60 * 1000L) return
+        val displayed = runCatching { StartAppAd.showAd(this) }.getOrDefault(false)
+        if (displayed) prefs.edit().putLong("last_interstitial_at", now).apply()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -724,7 +734,7 @@ private fun MoviesHubApp(
             ) { padding ->
                 Box(
                     Modifier.fillMaxSize()
-                        .background(Brush.verticalGradient(listOf(Color(0xFF07090D), Color(0xFF10141D), Color(0xFF07090D))))
+                        .background(if (useDark) Brush.verticalGradient(listOf(Color(0xFF07090D), Color(0xFF10141D), Color(0xFF07090D))) else Brush.verticalGradient(listOf(palette.background, Color.White, palette.background)))
                         .padding(padding)
                 ) {
                     when (screen) {
@@ -864,7 +874,21 @@ private fun MoviesHubApp(
                             offlineTitle = offlinePlaybackTitle,
                             streamingUrl = streamingPlaybackUrl,
                             progressId = playbackProgressId,
-                            onBack = { goBack() }
+                            onBack = {
+                                goBack()
+                                val current = session
+                                if (current == null) {
+                                    (context.findActivity() as? MainActivity)?.showTransitionAdIfAllowed()
+                                } else {
+                                    scope.launch {
+                                        val mayShowAd = runCatching {
+                                            val (_, raw) = MoviesHubApi.authorizedGet("/me/subscription", current)
+                                            !JSONObject(raw).optJSONObject("benefits")?.optBoolean("adsDisabled", false).orFalse()
+                                        }.getOrDefault(false)
+                                        if (mayShowAd) (context.findActivity() as? MainActivity)?.showTransitionAdIfAllowed()
+                                    }
+                                }
+                            }
                         )
                         Screen.DOWNLOADS -> DownloadsScreen(
                             importedVideos = importedVideos,
@@ -2081,7 +2105,10 @@ private fun PlayerScreen(
             }
         } else {
             val player = remember(videoUri) {
-                ExoPlayer.Builder(context).build().apply {
+                ExoPlayer.Builder(context)
+                    .setSeekBackIncrementMs(10_000L)
+                    .setSeekForwardIncrementMs(10_000L)
+                    .build().apply {
                     setMediaItem(PlayerMediaItem.fromUri(videoUri))
                     if (resumeMs > 5_000L) seekTo(resumeMs)
                     prepare()
@@ -2879,6 +2906,8 @@ private fun ShareScreen() {
     }
 }
 
+private fun Boolean?.orFalse(): Boolean = this ?: false
+
 private data class ProfileDeviceOption(val id: String, val name: String, val platform: String, val current: Boolean)
 
 @Composable
@@ -2886,6 +2915,8 @@ private fun ProfileScreen(session: AuthSessionData?, onLogin: () -> Unit, onFavo
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var uid by remember { mutableStateOf<String?>(null) }
+    var uidError by remember { mutableStateOf<String?>(null) }
+    var uidReload by remember { mutableIntStateOf(0) }
     var deviceDialog by remember { mutableStateOf(false) }
     var deviceBusy by remember { mutableStateOf(false) }
     var deviceOptions by remember { mutableStateOf<List<ProfileDeviceOption>>(emptyList()) }
@@ -2894,12 +2925,17 @@ private fun ProfileScreen(session: AuthSessionData?, onLogin: () -> Unit, onFavo
     var hasSubscription by remember { mutableStateOf(false) }
     var deviceMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(session?.user?.id) {
-        if (session != null) runCatching {
-            val (updated, raw) = MoviesHubApi.authorizedGet("/me/uid", session)
+    LaunchedEffect(session?.user?.id, uidReload) {
+        uid = null
+        uidError = null
+        val current = session ?: return@LaunchedEffect
+        runCatching {
+            val (updated, raw) = MoviesHubApi.authorizedGet("/me/uid", current)
             SecureSessionStore.save(context, updated)
-            JSONObject(raw).optString("uid")
+            JSONObject(raw).optString("uid").takeIf { it.isNotBlank() && it != "null" }
+                ?: error("L’identifiant du compte est vide.")
         }.onSuccess { uid = it }
+            .onFailure { uidError = it.message ?: "Identifiant indisponible." }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Header("Profil")
@@ -2924,7 +2960,12 @@ private fun ProfileScreen(session: AuthSessionData?, onLogin: () -> Unit, onFavo
                 Column(Modifier.padding(16.dp)) {
                     MovieHubText("Identifiant MoviesHub", color = UiColors.text, fontWeight = FontWeight.SemiBold)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        MovieHubText(uid ?: "Chargement…", color = UiColors.accent, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Column(Modifier.weight(1f)) {
+                            MovieHubText(uid ?: if (uidError == null) "Chargement…" else "Identifiant indisponible", color = if (uidError == null) UiColors.accent else MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                            if (uidError != null) TextButton(onClick = { uidReload++ }, contentPadding = PaddingValues(0.dp)) {
+                                MovieHubText("Réessayer", color = UiColors.accent, fontSize = 12.sp)
+                            }
+                        }
                         IconButton(onClick = { uid?.let { clipboard.setText(AnnotatedString(it)) } }, enabled = uid != null) { Icon(Icons.Default.ContentCopy, contentDescription = "Copier l'UID", tint = UiColors.accent) }
                     }
                     MovieHubText("Partage cet identifiant pour recevoir un cadeau d'abonnement.", color = UiColors.muted, fontSize = 12.sp)
@@ -3250,7 +3291,7 @@ private fun SettingsScreen(
         MovieHubLanguages.options.forEach { option ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                    .background(if (language == option.code) Color(0xFF282113) else UiColors.panel)
+                    .background(if (language == option.code) UiColors.accent.copy(alpha = 0.14f) else UiColors.panel)
                     .clickable { onLanguageChange(option.code) }.padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -3268,7 +3309,7 @@ private fun SettingsScreen(
         listOf("Sombre", "Clair", "Système").forEach { option ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                    .background(if (themeMode == option) Color(0xFF282113) else UiColors.panel)
+                    .background(if (themeMode == option) UiColors.accent.copy(alpha = if (useDark) 0.14f else 0.16f) else UiColors.panel)
                     .clickable { onThemeChange(option) }.padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
