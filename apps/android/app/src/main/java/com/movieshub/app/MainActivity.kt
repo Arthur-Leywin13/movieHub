@@ -3012,7 +3012,7 @@ private fun ProfileScreen(session: AuthSessionData?, onLogin: () -> Unit, onFavo
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
                                 checked = deviceSelectedIds.contains(item.id),
-                                enabled = hasSubscription && (item.current || deviceSelectedIds.contains(item.id) || deviceSelectedIds.size < deviceMax),
+                                enabled = hasSubscription && !item.current && (deviceSelectedIds.contains(item.id) || deviceSelectedIds.size < deviceMax),
                                 onCheckedChange = { checked ->
                                     deviceSelectedIds = if (checked) deviceSelectedIds + item.id else deviceSelectedIds - item.id
                                 },
