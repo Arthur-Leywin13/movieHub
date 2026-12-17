@@ -45,7 +45,7 @@ android {
         applicationId = "com.movieshub.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
+        versionCode = providers.gradleProperty("movieshubVersionCode").orElse("1").get().toInt()
         versionName = "0.1.0"
         val apiBaseUrl = providers.gradleProperty("movieshubApiBaseUrl").orElse("http://10.0.2.2:3000").get()
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
