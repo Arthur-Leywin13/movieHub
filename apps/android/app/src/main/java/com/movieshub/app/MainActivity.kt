@@ -44,6 +44,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -2867,11 +2869,23 @@ private fun ShareScreen() {
 
 @Composable
 private fun ProfileScreen(session: AuthSessionData?, onLogin: () -> Unit, onFavorites: () -> Unit, onHistory: () -> Unit, onLogout: () -> Unit, onSettings: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var uid by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(session?.user?.id) {
+        if (session != null) runCatching {
+            val (updated, raw) = MoviesHubApi.authorizedGet("/me/uid", session)
+            SecureSessionStore.save(context, updated)
+            JSONObject(raw).optString("uid")
+        }.onSuccess { uid = it }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Header("Profil")
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Default.AccountCircle, null, tint = UiColors.accent, modifier = Modifier.size(76.dp))
+                val photoUrl = FirebaseAuth.getInstance().currentUser?.photoUrl?.toString()
+                if (!photoUrl.isNullOrBlank()) AsyncImage(model = photoUrl, contentDescription = "Photo de profil", contentScale = ContentScale.Crop, modifier = Modifier.size(88.dp).clip(RoundedCornerShape(50)))
+                else Icon(Icons.Default.AccountCircle, null, tint = UiColors.accent, modifier = Modifier.size(88.dp))
                 MovieHubText(session?.user?.displayName ?: "Bienvenue sur Movie X", color = UiColors.text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 MovieHubText(session?.user?.email ?: "Connecte-toi pour synchroniser tes favoris et ton historique.", color = UiColors.muted, fontSize = 12.sp)
                 if (session == null) {
@@ -2886,11 +2900,16 @@ private fun ProfileScreen(session: AuthSessionData?, onLogin: () -> Unit, onFavo
             }
         }
         Spacer(Modifier.height(24.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = UiColors.panel), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                MovieHubText("Sécurité du compte", color = UiColors.text, fontWeight = FontWeight.SemiBold)
-                MovieHubText(if (session == null) "Aucune session active" else "Session active • jetons protégés sur cet appareil", color = UiColors.muted, fontSize = 12.sp)
-                MovieHubText("Les identifiants de session sont stockés de manière chiffrée et ne sont jamais affichés.", color = UiColors.muted, fontSize = 11.sp)
+        if (session != null) {
+            Card(colors = CardDefaults.cardColors(containerColor = UiColors.panel), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    MovieHubText("Identifiant MoviesHub", color = UiColors.text, fontWeight = FontWeight.SemiBold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        MovieHubText(uid ?: "Chargement…", color = UiColors.accent, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { uid?.let { clipboard.setText(AnnotatedString(it)) } }, enabled = uid != null) { Icon(Icons.Default.ContentCopy, contentDescription = "Copier l'UID", tint = UiColors.accent) }
+                    }
+                    MovieHubText("Partage cet identifiant pour recevoir un cadeau d'abonnement.", color = UiColors.muted, fontSize = 12.sp)
+                }
             }
         }
         if (session != null) {
