@@ -645,6 +645,16 @@ private fun MoviesHubApp(
     var historyProgress by remember { mutableStateOf<Map<String, Pair<Int, Int>>>(emptyMap()) }
     var favoriteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
+    LaunchedEffect(session?.user?.id) {
+        val current = session ?: return@LaunchedEffect
+        runCatching { MoviesHubApi.authorizedGet("/me/favorites", current) }
+            .onSuccess { (updated, raw) ->
+                session = updated
+                SecureSessionStore.save(context, updated)
+                favoriteIds = MoviesHubApi.parseAccountItems(raw).map { it.id }.toSet()
+            }
+    }
+
     LaunchedEffect(Unit) {
         // Show the real app shell immediately; load independent catalogue requests together.
         splash = false
@@ -852,6 +862,7 @@ private fun MoviesHubApp(
                             onNoticeConsumed = { transferNotice = null },
                             onTransferError = { transferNotice = it },
                             onPlayOffline = { path, title ->
+                                playbackProgressId = null
                                 offlinePlaybackPath = path
                                 streamingPlaybackUrl = null
                                 offlinePlaybackTitle = title
