@@ -1650,7 +1650,8 @@ private fun DetailScreen(
     val selectedEpisodeVersions = remember(item?.id) { mutableStateMapOf<String, Pair<VideoVersion, String>>() }
     var episodesLoading by remember(item?.id) { mutableStateOf(false) }
     var episodesError by remember(item?.id) { mutableStateOf<String?>(null) }
-    val episodeProgressPrefs = remember { LocalContext.current.getSharedPreferences("moviehub_offline_progress", Context.MODE_PRIVATE) }
+    val episodeContext = LocalContext.current
+    val episodeProgressPrefs = remember(episodeContext) { episodeContext.getSharedPreferences("moviehub_offline_progress", Context.MODE_PRIVATE) }
     LaunchedEffect(item?.id, item?.seasons) {
         val seasons = item?.seasons.orEmpty()
         episodesBySeason = emptyMap()
