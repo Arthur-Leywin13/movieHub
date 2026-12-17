@@ -153,16 +153,29 @@ class PrivateDownloadWorker(
                 .putString("versionLabel", label)
                 .putString("versionId", versionId)
                 .putString("posterUrl", inputData.getString("posterUrl"))
-                .putInt("progressPercent", 0)
                 .build())
             // Foreground WorkManager keeps the download alive when the app leaves the screen.
             setForeground(notification(0))
             val activeLink = publicDownloadLink(versionId)
-            metadata.writeText(JSONObject().put("filename", activeLink.filename).toString())
+            metadata.writeText(JSONObject()
+                .put("filename", activeLink.filename)
+                .put("sizeBytes", activeLink.sizeBytes)
+                .toString())
 
             val safeName = activeLink.filename.substringAfterLast('/').substringAfterLast('\\').replace(Regex("[^A-Za-z0-9._ -]"), "_").take(150)
             val output = File(dir, safeName.ifBlank { "$versionId.video" })
             val offset = if (partial.exists()) partial.length() else 0L
+            val initialPercent = if (activeLink.sizeBytes > 0L) ((offset * 100) / activeLink.sizeBytes).toInt().coerceIn(0, 99) else 0
+            setProgress(Data.Builder()
+                .putString("title", title)
+                .putString("versionLabel", label)
+                .putString("versionId", versionId)
+                .putString("posterUrl", inputData.getString("posterUrl"))
+                .putInt("progressPercent", initialPercent)
+                .putLong("downloadedBytes", offset)
+                .putLong("totalBytes", activeLink.sizeBytes)
+                .build())
+            setForeground(notification(initialPercent))
             var connection = (URL(activeLink.url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 20_000
                 readTimeout = 60_000
