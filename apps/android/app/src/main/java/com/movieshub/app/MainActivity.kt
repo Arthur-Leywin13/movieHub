@@ -91,6 +91,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.io.File
 import java.util.concurrent.TimeUnit
+import com.startapp.sdk.adsbase.StartAppAd
 
 private data class MoviePalette(
     val background: Color,
@@ -108,12 +109,24 @@ private object UiColors {
     val accent: Color @Composable get() = LocalMoviePalette.current.accent
     val muted: Color @Composable get() = LocalMoviePalette.current.muted
     val text: Color @Composable get() = LocalMoviePalette.current.text
+    val surfaceAlt: Color @Composable get() = if (background == Color(0xFF07090D)) Color(0xFF202630) else Color(0xFFE8E4DB)
+    val border: Color @Composable get() = if (background == Color(0xFF07090D)) UiColors.border else Color(0xFFD8D2C7)
+    val selected: Color @Composable get() = accent.copy(alpha = if (background == Color(0xFF07090D)) 0.14f else 0.16f)
 }
 
 class MainActivity : ComponentActivity() {
     private val incomingShareUri = mutableStateOf<Uri?>(null)
     private val openDownloadsFromIntent = mutableStateOf(false)
     var playerScreenVisible: Boolean = false
+
+    fun showTransitionAdIfAllowed() {
+        if (isFinishing || isDestroyed || playerScreenVisible) return
+        val prefs = getSharedPreferences("moviehub_ad_prefs", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong("last_interstitial_at", 0L) < 5 * 60 * 1000L) return
+        val displayed = runCatching { StartAppAd.showAd(this) }.getOrDefault(false)
+        if (displayed) prefs.edit().putLong("last_interstitial_at", now).apply()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -629,7 +642,6 @@ private fun MoviesHubApp(
         appLanguage?.let { preferences.edit().putString("language", it).apply() }
     }
     var splash by remember { mutableStateOf(true) }
-    BackHandler(enabled = !splash && screen != Screen.HOME) { goBack() }
     var selected by remember { mutableStateOf<MediaItem?>(null) }
     var bulkDownloadSelection by remember { mutableStateOf<BulkDownloadSelection?>(null) }
     var offlinePlaybackPath by remember { mutableStateOf<String?>(null) }
@@ -651,6 +663,25 @@ private fun MoviesHubApp(
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val leavePlayer: () -> Unit = {
+        goBack()
+        val current = session
+        scope.launch {
+            val mayShowAd = if (current == null) true else runCatching {
+                val (updated, raw) = MoviesHubApi.authorizedGet("/me/subscription", current)
+                session = updated
+                SecureSessionStore.save(context, updated)
+                !JSONObject(raw).optJSONObject("benefits")?.optBoolean("adsDisabled", false).orFalse()
+            }.getOrDefault(false)
+            if (mayShowAd) {
+                delay(500)
+                (context.findActivity() as? MainActivity)?.showTransitionAdIfAllowed()
+            }
+        }
+    }
+    BackHandler(enabled = !splash && screen != Screen.HOME) {
+        if (screen == Screen.PLAYER) leavePlayer() else goBack()
+    }
     var authError by remember { mutableStateOf<String?>(null) }
     var accountItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var accountLoading by remember { mutableStateOf(false) }
@@ -724,7 +755,7 @@ private fun MoviesHubApp(
             ) { padding ->
                 Box(
                     Modifier.fillMaxSize()
-                        .background(Brush.verticalGradient(listOf(Color(0xFF07090D), Color(0xFF10141D), Color(0xFF07090D))))
+                        .background(if (useDark) Brush.verticalGradient(listOf(Color(0xFF07090D), Color(0xFF10141D), Color(0xFF07090D))) else Brush.verticalGradient(listOf(palette.background, Color.White, palette.background)))
                         .padding(padding)
                 ) {
                     when (screen) {
@@ -864,7 +895,7 @@ private fun MoviesHubApp(
                             offlineTitle = offlinePlaybackTitle,
                             streamingUrl = streamingPlaybackUrl,
                             progressId = playbackProgressId,
-                            onBack = { goBack() }
+                            onBack = leavePlayer
                         )
                         Screen.DOWNLOADS -> DownloadsScreen(
                             importedVideos = importedVideos,
@@ -1105,7 +1136,7 @@ private fun SplashScreen() {
             )
             MovieHubText("Tes films, séries et animés\nau même endroit", color = UiColors.text, fontSize = 14.sp, lineHeight = 21.sp)
             Spacer(Modifier.height(95.dp))
-            LinearProgressIndicator(color = UiColors.accent, trackColor = Color(0xFF332B1B), modifier = Modifier.width(170.dp))
+            LinearProgressIndicator(color = UiColors.accent, trackColor = UiColors.border, modifier = Modifier.width(170.dp))
             MovieHubText("Chargement…", color = UiColors.muted, fontSize = 12.sp)
         }
     }
@@ -1367,7 +1398,7 @@ private fun HomeScreen(
                                 Box(
                                     Modifier.align(Alignment.TopStart).padding(8.dp)
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(Color(0xCC090B0F)).padding(horizontal = 7.dp, vertical = 4.dp)
+                                        .background(UiColors.background.copy(alpha = 0.90f)).padding(horizontal = 7.dp, vertical = 4.dp)
                                 ) {
                                     MovieHubText(item.type.uppercase(), color = UiColors.accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                                 }
@@ -1422,7 +1453,7 @@ private fun MediaPoster(item: MediaItem, onClick: () -> Unit) {
     ) {
         Box(
             Modifier.size(76.dp, 104.dp).clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF202630))
+                .background(UiColors.surfaceAlt)
         ) {
             if (!item.poster.isNullOrBlank()) {
                 AsyncImage(item.poster, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -1519,7 +1550,7 @@ private fun CategoriesScreen(
                                     contentScale = ContentScale.Crop
                                 )
                             } else {
-                                Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF302719), UiColors.panel))))
+                                Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(UiColors.surfaceAlt, UiColors.panel))))
                             }
                             Box(
                                 Modifier.fillMaxSize().background(
@@ -1697,7 +1728,7 @@ private fun DetailScreen(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Box(
             Modifier.fillMaxWidth().height(390.dp)
-                .background(Color(0xFF10141B))
+                .background(UiColors.panel)
         ) {
             if (!item?.poster.isNullOrBlank()) {
                 AsyncImage(
@@ -1723,7 +1754,7 @@ private fun DetailScreen(
             IconButton(
                 onClick = onBack,
                 modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
-                    .clip(RoundedCornerShape(50)).background(Color(0x99090B0F))
+                    .clip(RoundedCornerShape(50)).background(UiColors.background.copy(alpha = 0.78f))
             ) {
                 Icon(Icons.Default.ArrowBack, "Retour", tint = Color.White)
             }
@@ -1820,7 +1851,7 @@ private fun DetailScreen(
                             } else {
                                 Box(
                                     Modifier.width(76.dp).height(108.dp).clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFF202630)),
+                                        .background(UiColors.surfaceAlt),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(Icons.Default.Movie, null, tint = UiColors.accent, modifier = Modifier.size(30.dp))
@@ -1836,7 +1867,7 @@ private fun DetailScreen(
                                 episode.durationSeconds?.let { MovieHubText("${it / 60} min", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) }
                                 if (progressFraction > 0f && progressFraction < 0.98f) {
                                     Spacer(Modifier.height(5.dp))
-                                    Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF343B46))) {
+                                    Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(4.dp)).background(UiColors.border)) {
                                         Box(Modifier.fillMaxWidth(progressFraction).fillMaxHeight().background(UiColors.accent))
                                     }
                                     MovieHubText("Reprendre • ${(progressFraction * 100).toInt()} %", color = UiColors.accent, fontSize = 10.sp)
@@ -1976,7 +2007,7 @@ private fun BulkEpisodeDownloadScreen(
                             AsyncImage(model = poster, contentDescription = "Épisode ${episode.number}",
                                 modifier = Modifier.width(88.dp).height(116.dp).clip(RoundedCornerShape(9.dp)), contentScale = ContentScale.Crop)
                         } else {
-                            Box(Modifier.width(88.dp).height(116.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF202630)), contentAlignment = Alignment.Center) {
+                            Box(Modifier.width(88.dp).height(116.dp).clip(RoundedCornerShape(9.dp)).background(UiColors.surfaceAlt), contentAlignment = Alignment.Center) {
                                 MovieHubText("E${episode.number.toString().padStart(2, '0')}", color = UiColors.accent, fontWeight = FontWeight.Bold)
                             }
                         }
@@ -2081,7 +2112,10 @@ private fun PlayerScreen(
             }
         } else {
             val player = remember(videoUri) {
-                ExoPlayer.Builder(context).build().apply {
+                ExoPlayer.Builder(context)
+                    .setSeekBackIncrementMs(10_000L)
+                    .setSeekForwardIncrementMs(10_000L)
+                    .build().apply {
                     setMediaItem(PlayerMediaItem.fromUri(videoUri))
                     if (resumeMs > 5_000L) seekTo(resumeMs)
                     prepare()
@@ -2333,7 +2367,7 @@ private fun SeriesDownloadGroup(
                 } else {
                     Box(
                         Modifier.width(66.dp).height(92.dp).clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF202630)),
+                            .background(UiColors.surfaceAlt),
                         contentAlignment = Alignment.Center
                     ) { Icon(Icons.Default.Movie, null, tint = UiColors.accent, modifier = Modifier.size(28.dp)) }
                 }
@@ -2349,7 +2383,7 @@ private fun SeriesDownloadGroup(
                 )
             }
             if (expanded) {
-                if (showHeader) HorizontalDivider(color = Color(0xFF303640), modifier = Modifier.padding(vertical = 10.dp))
+                if (showHeader) HorizontalDivider(color = UiColors.border, modifier = Modifier.padding(vertical = 10.dp))
                 ordered.forEach { entry ->
                     val info = entry.info
                     val title = info.downloadTitle()
@@ -2370,7 +2404,7 @@ private fun SeriesDownloadGroup(
                             .clip(RoundedCornerShape(14.dp))
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(Color(0xFF202936), Color(0xFF171E29))
+                                    listOf(UiColors.surfaceAlt, UiColors.panel)
                                 )
                             )
                             .then(
@@ -2384,7 +2418,7 @@ private fun SeriesDownloadGroup(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Box(
-                            Modifier.width(66.dp).height(92.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF202630)),
+                            Modifier.width(66.dp).height(92.dp).clip(RoundedCornerShape(8.dp)).background(UiColors.surfaceAlt),
                             contentAlignment = Alignment.Center
                         ) {
                             if (!posterUrl.isNullOrBlank()) {
@@ -2409,7 +2443,7 @@ private fun SeriesDownloadGroup(
                             when (info.state) {
                                 WorkInfo.State.RUNNING -> {
                                     MovieHubText("Téléchargement • $percent %", color = UiColors.accent, fontSize = 10.sp)
-                                    LinearProgressIndicator(progress = { percent / 100f }, color = UiColors.accent, trackColor = Color(0xFF303640), modifier = Modifier.fillMaxWidth())
+                                    LinearProgressIndicator(progress = { percent / 100f }, color = UiColors.accent, trackColor = UiColors.border, modifier = Modifier.fillMaxWidth())
                                 }
                                 WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED ->
                                     MovieHubText("En attente du réseau", color = UiColors.muted, fontSize = 10.sp)
@@ -2470,12 +2504,12 @@ private fun SeriesDownloadGroup(
                                 if (versionId != null) {
                                     IconButton(onClick = {
                                         enqueuePrivateDownload(context, null, VideoVersion(versionId, label, null, null), title, posterUrl)
-                                    }) { Icon(Icons.Default.Refresh, "Reprendre", tint = UiColors.accent) }
+                                    }) { Icon(Icons.Default.PlayArrow, "Reprendre le téléchargement", tint = UiColors.accent) }
                                 }
                             }
                         }
                     }
-                    if (entry != ordered.last()) HorizontalDivider(color = Color(0xFF252B34))
+                    if (entry != ordered.last()) HorizontalDivider(color = UiColors.border)
                 }
             }
         }
@@ -2520,7 +2554,7 @@ private fun SeriesLibraryCard(
                 )
             } else {
                 Box(
-                    Modifier.width(104.dp).height(82.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF202630)),
+                    Modifier.width(104.dp).height(82.dp).clip(RoundedCornerShape(9.dp)).background(UiColors.surfaceAlt),
                     contentAlignment = Alignment.Center
                 ) { Icon(Icons.Default.LiveTv, null, tint = UiColors.accent, modifier = Modifier.size(30.dp)) }
             }
@@ -2729,7 +2763,7 @@ private fun DownloadsScreen(
                                         contentScale = ContentScale.Crop
                                     )
                                 } else {
-                                    Box(Modifier.width(88.dp).height(124.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF202630)), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.width(88.dp).height(124.dp).clip(RoundedCornerShape(10.dp)).background(UiColors.surfaceAlt), contentAlignment = Alignment.Center) {
                                         Icon(Icons.Default.Movie, null, tint = UiColors.accent, modifier = Modifier.size(30.dp))
                                     }
                                 }
@@ -2739,12 +2773,14 @@ private fun DownloadsScreen(
                                     if (info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED || info.state == WorkInfo.State.BLOCKED) {
                                         MovieHubText(if (info.state == WorkInfo.State.RUNNING) "Téléchargement en cours" else "En attente du réseau", color = UiColors.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                         MovieHubText("$percent %", color = UiColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                    } else if (info.state == WorkInfo.State.CANCELLED) {
+                                        MovieHubText("En pause • $percent % conservés", color = UiColors.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }
                             when (info.state) {
                                 WorkInfo.State.RUNNING, WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> {
-                                    LinearProgressIndicator(progress = { percent / 100f }, color = UiColors.accent, trackColor = Color(0xFF303640), modifier = Modifier.fillMaxWidth())
+                                    LinearProgressIndicator(progress = { percent / 100f }, color = UiColors.accent, trackColor = UiColors.border, modifier = Modifier.fillMaxWidth())
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                         MovieHubText(if (info.state == WorkInfo.State.RUNNING) "Progression" else "En attente du réseau…", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
                                         val versionId = info.progress.getString("versionId") ?: info.tagValue("versionId:")
@@ -2879,6 +2915,8 @@ private fun ShareScreen() {
     }
 }
 
+private fun Boolean?.orFalse(): Boolean = this ?: false
+
 private data class ProfileDeviceOption(val id: String, val name: String, val platform: String, val current: Boolean)
 
 @Composable
@@ -2886,6 +2924,8 @@ private fun ProfileScreen(session: AuthSessionData?, onLogin: () -> Unit, onFavo
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var uid by remember { mutableStateOf<String?>(null) }
+    var uidError by remember { mutableStateOf<String?>(null) }
+    var uidReload by remember { mutableIntStateOf(0) }
     var deviceDialog by remember { mutableStateOf(false) }
     var deviceBusy by remember { mutableStateOf(false) }
     var deviceOptions by remember { mutableStateOf<List<ProfileDeviceOption>>(emptyList()) }
@@ -2894,12 +2934,17 @@ private fun ProfileScreen(session: AuthSessionData?, onLogin: () -> Unit, onFavo
     var hasSubscription by remember { mutableStateOf(false) }
     var deviceMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(session?.user?.id) {
-        if (session != null) runCatching {
-            val (updated, raw) = MoviesHubApi.authorizedGet("/me/uid", session)
+    LaunchedEffect(session?.user?.id, uidReload) {
+        uid = null
+        uidError = null
+        val current = session ?: return@LaunchedEffect
+        runCatching {
+            val (updated, raw) = MoviesHubApi.authorizedGet("/me/uid", current)
             SecureSessionStore.save(context, updated)
-            JSONObject(raw).optString("uid")
+            JSONObject(raw).optString("uid").takeIf { it.isNotBlank() && it != "null" }
+                ?: error("L’identifiant du compte est vide.")
         }.onSuccess { uid = it }
+            .onFailure { uidError = it.message ?: "Identifiant indisponible." }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Header("Profil")
@@ -2924,7 +2969,12 @@ private fun ProfileScreen(session: AuthSessionData?, onLogin: () -> Unit, onFavo
                 Column(Modifier.padding(16.dp)) {
                     MovieHubText("Identifiant MoviesHub", color = UiColors.text, fontWeight = FontWeight.SemiBold)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        MovieHubText(uid ?: "Chargement…", color = UiColors.accent, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Column(Modifier.weight(1f)) {
+                            MovieHubText(uid ?: if (uidError == null) "Chargement…" else "Identifiant indisponible", color = if (uidError == null) UiColors.accent else MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                            if (uidError != null) TextButton(onClick = { uidReload++ }, contentPadding = PaddingValues(0.dp)) {
+                                MovieHubText("Réessayer", color = UiColors.accent, fontSize = 12.sp)
+                            }
+                        }
                         IconButton(onClick = { uid?.let { clipboard.setText(AnnotatedString(it)) } }, enabled = uid != null) { Icon(Icons.Default.ContentCopy, contentDescription = "Copier l'UID", tint = UiColors.accent) }
                     }
                     MovieHubText("Partage cet identifiant pour recevoir un cadeau d'abonnement.", color = UiColors.muted, fontSize = 12.sp)
@@ -2965,7 +3015,7 @@ private fun ProfileScreen(session: AuthSessionData?, onLogin: () -> Unit, onFavo
                 MovieHubText("Gestion des appareils", color = UiColors.text, modifier = Modifier.weight(1f))
                 Icon(Icons.Default.ChevronRight, null, tint = UiColors.accent)
             }
-            HorizontalDivider(color = Color(0xFF242932))
+            HorizontalDivider(color = UiColors.border)
         }
         if (session != null) {
             Spacer(Modifier.height(12.dp))
@@ -2979,14 +3029,14 @@ private fun ProfileScreen(session: AuthSessionData?, onLogin: () -> Unit, onFavo
                 MovieHubText(label, color = UiColors.text, modifier = Modifier.weight(1f))
                 Icon(Icons.Default.ChevronRight, null, tint = UiColors.accent)
             }
-            HorizontalDivider(color = Color(0xFF242932))
+            HorizontalDivider(color = UiColors.border)
         }
         Row(Modifier.fillMaxWidth().clickable(onClick = onSettings).padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Settings, null, tint = UiColors.accent); Spacer(Modifier.width(12.dp))
             MovieHubText("Paramètres", color = UiColors.text, modifier = Modifier.weight(1f))
             Icon(Icons.Default.ChevronRight, null, tint = UiColors.accent)
         }
-        HorizontalDivider(color = Color(0xFF242932))
+        HorizontalDivider(color = UiColors.border)
         Spacer(Modifier.height(12.dp))
         SocialLinksSection()
         Spacer(Modifier.height(12.dp))
@@ -2995,7 +3045,7 @@ private fun ProfileScreen(session: AuthSessionData?, onLogin: () -> Unit, onFavo
                 MovieHubText(label, color = UiColors.text, modifier = Modifier.weight(1f))
                 Icon(Icons.Default.ChevronRight, null, tint = UiColors.accent)
             }
-            HorizontalDivider(color = Color(0xFF242932))
+            HorizontalDivider(color = UiColors.border)
         }
     }
     if (deviceDialog) {
@@ -3250,7 +3300,7 @@ private fun SettingsScreen(
         MovieHubLanguages.options.forEach { option ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                    .background(if (language == option.code) Color(0xFF282113) else UiColors.panel)
+                    .background(if (language == option.code) UiColors.accent.copy(alpha = 0.14f) else UiColors.panel)
                     .clickable { onLanguageChange(option.code) }.padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -3268,7 +3318,7 @@ private fun SettingsScreen(
         listOf("Sombre", "Clair", "Système").forEach { option ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                    .background(if (themeMode == option) Color(0xFF282113) else UiColors.panel)
+                    .background(if (themeMode == option) UiColors.selected else UiColors.panel)
                     .clickable { onThemeChange(option) }.padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
