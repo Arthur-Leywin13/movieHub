@@ -882,7 +882,9 @@ private fun MoviesHubApp(
                                 val current = session
                                 scope.launch {
                                     val mayShowAd = if (current == null) true else runCatching {
-                                        val (_, raw) = MoviesHubApi.authorizedGet("/me/subscription", current)
+                                        val (updated, raw) = MoviesHubApi.authorizedGet("/me/subscription", current)
+                                        session = updated
+                                        SecureSessionStore.save(context, updated)
                                         !JSONObject(raw).optJSONObject("benefits")?.optBoolean("adsDisabled", false).orFalse()
                                     }.getOrDefault(false)
                                     if (mayShowAd) {
