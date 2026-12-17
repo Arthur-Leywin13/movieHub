@@ -642,7 +642,6 @@ private fun MoviesHubApp(
         appLanguage?.let { preferences.edit().putString("language", it).apply() }
     }
     var splash by remember { mutableStateOf(true) }
-    BackHandler(enabled = !splash && screen != Screen.HOME) { goBack() }
     var selected by remember { mutableStateOf<MediaItem?>(null) }
     var bulkDownloadSelection by remember { mutableStateOf<BulkDownloadSelection?>(null) }
     var offlinePlaybackPath by remember { mutableStateOf<String?>(null) }
@@ -664,6 +663,25 @@ private fun MoviesHubApp(
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val leavePlayer: () -> Unit = {
+        goBack()
+        val current = session
+        scope.launch {
+            val mayShowAd = if (current == null) true else runCatching {
+                val (updated, raw) = MoviesHubApi.authorizedGet("/me/subscription", current)
+                session = updated
+                SecureSessionStore.save(context, updated)
+                !JSONObject(raw).optJSONObject("benefits")?.optBoolean("adsDisabled", false).orFalse()
+            }.getOrDefault(false)
+            if (mayShowAd) {
+                delay(500)
+                (context.findActivity() as? MainActivity)?.showTransitionAdIfAllowed()
+            }
+        }
+    }
+    BackHandler(enabled = !splash && screen != Screen.HOME) {
+        if (screen == Screen.PLAYER) leavePlayer() else goBack()
+    }
     var authError by remember { mutableStateOf<String?>(null) }
     var accountItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var accountLoading by remember { mutableStateOf(false) }
@@ -877,22 +895,7 @@ private fun MoviesHubApp(
                             offlineTitle = offlinePlaybackTitle,
                             streamingUrl = streamingPlaybackUrl,
                             progressId = playbackProgressId,
-                            onBack = {
-                                goBack()
-                                val current = session
-                                scope.launch {
-                                    val mayShowAd = if (current == null) true else runCatching {
-                                        val (updated, raw) = MoviesHubApi.authorizedGet("/me/subscription", current)
-                                        session = updated
-                                        SecureSessionStore.save(context, updated)
-                                        !JSONObject(raw).optJSONObject("benefits")?.optBoolean("adsDisabled", false).orFalse()
-                                    }.getOrDefault(false)
-                                    if (mayShowAd) {
-                                        delay(500)
-                                        (context.findActivity() as? MainActivity)?.showTransitionAdIfAllowed()
-                                    }
-                                }
-                            }
+                            onBack = leavePlayer
                         )
                         Screen.DOWNLOADS -> DownloadsScreen(
                             importedVideos = importedVideos,
