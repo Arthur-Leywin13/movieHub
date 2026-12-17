@@ -21,6 +21,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -620,6 +621,7 @@ private fun MoviesHubApp(
     var offlinePlaybackPath by remember { mutableStateOf<String?>(null) }
     var offlinePlaybackTitle by remember { mutableStateOf<String?>(null) }
     var streamingPlaybackUrl by remember { mutableStateOf<String?>(null) }
+    var playbackProgressId by remember { mutableStateOf<String?>(null) }
     var detailLoading by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf("Tous") }
@@ -787,6 +789,19 @@ private fun MoviesHubApp(
                                 navigate(Screen.BULK_DOWNLOAD)
                             },
                             onOpenDownloads = { backStack.clear(); screen = Screen.DOWNLOADS },
+                            onPlayEpisode = { version, title ->
+                                scope.launch {
+                                    runCatching { MoviesHubApi.publicDownloadUrl(version.id) }
+                                        .onSuccess { url ->
+                                            offlinePlaybackPath = null
+                                            streamingPlaybackUrl = url
+                                            offlinePlaybackTitle = title
+                                            playbackProgressId = version.id
+                                            navigate(Screen.PLAYER)
+                                        }
+                                        .onFailure { accountError = "Lecture impossible : ${it.message ?: "lien indisponible"}" }
+                                }
+                            },
                             onFavorite = {
                                 val item = selected
                                 val current = session
@@ -824,6 +839,7 @@ private fun MoviesHubApp(
                             offlineFilePath = offlinePlaybackPath,
                             offlineTitle = offlinePlaybackTitle,
                             streamingUrl = streamingPlaybackUrl,
+                            progressId = playbackProgressId,
                             onBack = { goBack() }
                         )
                         Screen.DOWNLOADS -> DownloadsScreen(
@@ -1622,6 +1638,7 @@ private fun DetailScreen(
     onDownload: (VideoVersion, String) -> Unit,
     onBulkDownload: (MediaItem, SeasonItem, List<EpisodeItem>) -> Unit,
     onOpenDownloads: () -> Unit,
+    onPlayEpisode: (VideoVersion, String) -> Unit,
     onFavorite: () -> Unit
 ) {
     var showDownloadPrompt by remember(item?.id) { mutableStateOf(false) }
@@ -1633,6 +1650,7 @@ private fun DetailScreen(
     val selectedEpisodeVersions = remember(item?.id) { mutableStateMapOf<String, Pair<VideoVersion, String>>() }
     var episodesLoading by remember(item?.id) { mutableStateOf(false) }
     var episodesError by remember(item?.id) { mutableStateOf<String?>(null) }
+    val episodeProgressPrefs = remember { LocalContext.current.getSharedPreferences("moviehub_offline_progress", Context.MODE_PRIVATE) }
     LaunchedEffect(item?.id, item?.seasons) {
         val seasons = item?.seasons.orEmpty()
         episodesBySeason = emptyMap()
@@ -1682,6 +1700,17 @@ private fun DetailScreen(
                     .clip(RoundedCornerShape(50)).background(Color(0x99090B0F))
             ) {
                 Icon(Icons.Default.ArrowBack, "Retour", tint = Color.White)
+            }
+            IconButton(
+                onClick = onFavorite,
+                modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)
+                    .clip(RoundedCornerShape(50)).background(Color(0x99090B0F))
+            ) {
+                Icon(
+                    if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = if (isFavorite) "Retirer des favoris" else "Ajouter aux favoris",
+                    tint = if (isFavorite) UiColors.accent else Color.White
+                )
             }
             Column(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp),
@@ -1740,9 +1769,18 @@ private fun DetailScreen(
                         MovieHubText("Aucun épisode publié pour cette saison.", color = UiColors.muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
                     }
                     seasonEpisodes.forEach { episode ->
+                        val progressVersion = episode.versions.firstOrNull()
+                        val progressKey = progressVersion?.id?.let { "position_${it.hashCode()}" }
+                        val savedPosition = progressKey?.let { episodeProgressPrefs.getLong(it, 0L) } ?: 0L
+                        val savedDuration = progressKey?.let { episodeProgressPrefs.getLong("${it}_duration", 0L) } ?: 0L
+                        val progressFraction = if (savedDuration > 0L) (savedPosition.toFloat() / savedDuration).coerceIn(0f, 1f) else 0f
                         Row(
                             Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp))
-                                .background(UiColors.panel).padding(10.dp),
+                                .background(UiColors.panel)
+                                .clickable(enabled = progressVersion != null) {
+                                    onPlayEpisode(progressVersion!!, "${item?.title ?: "Série"} - Saison ${season.number} - Épisode ${episode.number}")
+                                }
+                                .padding(10.dp),
                             verticalAlignment = Alignment.Top
                         ) {
                             val episodePoster = episode.poster ?: item?.poster
@@ -1770,6 +1808,15 @@ private fun DetailScreen(
                                 }
                                 episode.description?.takeIf { it.isNotBlank() }?.let { MovieHubText(it, color = UiColors.muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 4.dp), maxLines = 3) }
                                 episode.durationSeconds?.let { MovieHubText("${it / 60} min", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) }
+                                if (progressFraction > 0f && progressFraction < 0.98f) {
+                                    Spacer(Modifier.height(5.dp))
+                                    Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF343B46))) {
+                                        Box(Modifier.fillMaxWidth(progressFraction).fillMaxHeight().background(UiColors.accent))
+                                    }
+                                    MovieHubText("Reprendre • ${(progressFraction * 100).toInt()} %", color = UiColors.accent, fontSize = 10.sp)
+                                } else if (progressFraction >= 0.98f) {
+                                    MovieHubText("Épisode terminé", color = UiColors.accent, fontSize = 10.sp)
+                                }
                                 if (episode.versions.isEmpty()) {
                                     MovieHubText("Aucune version vidéo publiée.", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                                 } else episode.versions.forEach { version ->
@@ -1831,18 +1878,7 @@ private fun DetailScreen(
                 }
             }
             Spacer(Modifier.height(9.dp))
-            OutlinedButton(
-                onClick = onFavorite,
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-                shape = RoundedCornerShape(13.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = UiColors.accent)
-            ) {
-                Icon(if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null)
-                Spacer(Modifier.width(7.dp))
-                MovieHubText(if (isFavorite) "Retirer des favoris" else "Ajouter aux favoris")
-            }
-            Spacer(Modifier.height(10.dp))
-            MovieHubText(
+remove bottom favorite action            MovieHubText(
                 "Télécharge une version pour la regarder hors connexion.",
                 color = UiColors.muted, fontSize = 11.sp, lineHeight = 16.sp
             )
@@ -1954,6 +1990,7 @@ private fun PlayerScreen(
     offlineFilePath: String?,
     offlineTitle: String?,
     streamingUrl: String?,
+    progressId: String?,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1962,7 +1999,9 @@ private fun PlayerScreen(
     val file = remember(offlineFilePath) { offlineFilePath?.let(::File) }
     val playableFile = remember(file) { file?.takeIf { it.isFile && it.canRead() } }
     val prefs = remember(context) { context.getSharedPreferences("moviehub_offline_progress", Context.MODE_PRIVATE) }
-    val key = remember(file) { file?.absolutePath?.hashCode()?.let { "position_$it" } }
+    val key = remember(file, progressId) {
+        progressId?.let { "position_${it.hashCode()}" } ?: file?.absolutePath?.hashCode()?.let { "position_$it" }
+    }
     var resumeMs by remember(key) { mutableLongStateOf(key?.let { prefs.getLong(it, 0L) } ?: 0L) }
     val videoUri = remember(playableFile, streamingUrl) { streamingUrl ?: playableFile?.toURI()?.toString() }
     val error = when {
@@ -2018,7 +2057,7 @@ private fun PlayerScreen(
             val player = remember(videoUri) {
                 ExoPlayer.Builder(context).build().apply {
                     setMediaItem(PlayerMediaItem.fromUri(videoUri))
-                    if (streamingUrl == null && resumeMs > 5_000L) seekTo(resumeMs)
+                    if (resumeMs > 5_000L) seekTo(resumeMs)
                     prepare()
                     playWhenReady = true
                 }
@@ -2308,9 +2347,10 @@ private fun SeriesDownloadGroup(
                                 )
                             )
                             .then(
-                                if (isReady) Modifier.clickable {
-                                    onPlayOffline(savedFile!!.absolutePath, title)
-                                } else Modifier
+                                if (isReady) Modifier.combinedClickable(
+                                    onClick = { onPlayOffline(savedFile!!.absolutePath, title) },
+                                    onLongClick = { actionsExpanded = true }
+                                ) else Modifier
                             )
                             .padding(horizontal = 9.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
