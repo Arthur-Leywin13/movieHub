@@ -1393,7 +1393,7 @@ private fun HomeScreen(
                                 Box(
                                     Modifier.align(Alignment.TopStart).padding(8.dp)
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(Color(0xCC090B0F)).padding(horizontal = 7.dp, vertical = 4.dp)
+                                        .background(UiColors.background.copy(alpha = 0.90f)).padding(horizontal = 7.dp, vertical = 4.dp)
                                 ) {
                                     MovieHubText(item.type.uppercase(), color = UiColors.accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                                 }
@@ -1723,7 +1723,7 @@ private fun DetailScreen(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Box(
             Modifier.fillMaxWidth().height(390.dp)
-                .background(Color(0xFF10141B))
+                .background(UiColors.panel)
         ) {
             if (!item?.poster.isNullOrBlank()) {
                 AsyncImage(
@@ -1749,7 +1749,7 @@ private fun DetailScreen(
             IconButton(
                 onClick = onBack,
                 modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
-                    .clip(RoundedCornerShape(50)).background(Color(0x99090B0F))
+                    .clip(RoundedCornerShape(50)).background(UiColors.background.copy(alpha = 0.78f))
             ) {
                 Icon(Icons.Default.ArrowBack, "Retour", tint = Color.White)
             }
@@ -1862,7 +1862,7 @@ private fun DetailScreen(
                                 episode.durationSeconds?.let { MovieHubText("${it / 60} min", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) }
                                 if (progressFraction > 0f && progressFraction < 0.98f) {
                                     Spacer(Modifier.height(5.dp))
-                                    Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF343B46))) {
+                                    Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(4.dp)).background(UiColors.border)) {
                                         Box(Modifier.fillMaxWidth(progressFraction).fillMaxHeight().background(UiColors.accent))
                                     }
                                     MovieHubText("Reprendre • ${(progressFraction * 100).toInt()} %", color = UiColors.accent, fontSize = 10.sp)
@@ -2499,7 +2499,7 @@ private fun SeriesDownloadGroup(
                                 if (versionId != null) {
                                     IconButton(onClick = {
                                         enqueuePrivateDownload(context, null, VideoVersion(versionId, label, null, null), title, posterUrl)
-                                    }) { Icon(Icons.Default.Refresh, "Reprendre", tint = UiColors.accent) }
+                                    }) { Icon(Icons.Default.PlayArrow, "Reprendre le téléchargement", tint = UiColors.accent) }
                                 }
                             }
                         }
