@@ -749,7 +749,7 @@ private fun MoviesHubApp(
                 containerColor = UiColors.background,
                 bottomBar = {
                     if (screen in listOf(Screen.HOME, Screen.CATEGORIES, Screen.DOWNLOADS, Screen.PROFILE)) {
-                        BottomNavigationBar(screen, activeDownloadCount) { destination -> backStack.clear(); if (destination == Screen.CATEGORIES) activeFilter = "Tous"; screen = destination }
+                        BottomNavigationBar(screen, activeDownloadCount, UiColors.panel) { destination -> backStack.clear(); if (destination == Screen.CATEGORIES) activeFilter = "Tous"; screen = destination }
                     }
                 }
             ) { padding ->
@@ -1126,7 +1126,7 @@ private fun LanguageSelectionScreen(onSelect: (String) -> Unit) {
 @Composable
 private fun SplashScreen() {
     Box(Modifier.fillMaxSize().background(
-        Brush.verticalGradient(listOf(Color(0xFF08090D), UiColors.background, Color(0xFF090B12)))
+        Brush.verticalGradient(listOf(UiColors.background, UiColors.surfaceAlt, UiColors.background))
     ), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Image(
@@ -1144,8 +1144,8 @@ private fun SplashScreen() {
 }
 
 @Composable
-private fun BottomNavigationBar(screen: Screen, activeDownloadCount: Int, onNavigate: (Screen) -> Unit) {
-    NavigationBar(containerColor = Color(0xFF090B0F), contentColor = UiColors.accent) {
+private fun BottomNavigationBar(screen: Screen, activeDownloadCount: Int, containerColor: Color, onNavigate: (Screen) -> Unit) {
+    NavigationBar(containerColor = containerColor, contentColor = UiColors.accent) {
         val entries = listOf(
             Triple(Screen.HOME, "Accueil", Icons.Default.Home),
             Triple(Screen.CATEGORIES, "Catégories", Icons.Default.GridView),
@@ -1640,7 +1640,7 @@ private fun SearchScreen(query: String, onQuery: (String) -> Unit, onSelect: (Me
             },
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = UiColors.accent,
-                unfocusedBorderColor = Color(0xFF343A44),
+                unfocusedBorderColor = UiColors.border,
                 focusedTextColor = UiColors.text,
                 unfocusedTextColor = UiColors.text
             )
