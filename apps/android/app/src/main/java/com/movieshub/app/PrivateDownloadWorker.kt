@@ -164,7 +164,7 @@ class PrivateDownloadWorker(
 
             val safeName = activeLink.filename.substringAfterLast('/').substringAfterLast('\\').replace(Regex("[^A-Za-z0-9._ -]"), "_").take(150)
             val output = File(dir, safeName.ifBlank { "$versionId.video" })
-            val offset = if (partial.exists()) partial.length() else 0L
+            var offset = if (partial.exists()) partial.length() else 0L
             val initialPercent = if (activeLink.sizeBytes > 0L) ((offset * 100) / activeLink.sizeBytes).toInt().coerceIn(0, 99) else 0
             setProgress(Data.Builder()
                 .putString("title", title)
@@ -210,6 +210,7 @@ class PrivateDownloadWorker(
                 }
                 connection.disconnect()
                 partial.delete()
+                offset = 0L
                 connection = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 20_000
                     readTimeout = 60_000
