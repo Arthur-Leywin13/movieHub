@@ -192,6 +192,26 @@ class PrivateDownloadWorker(
                 }
                 code = connection.responseCode
             }
+            // A 206 response is safe to append only when the server confirms
+            // that the returned byte range starts exactly where our partial file ends.
+            if (offset > 0L && code == 206) {
+                val contentRange = connection.getHeaderField("Content-Range").orEmpty()
+                val returnedStart = Regex("^bytes\\s+(\\d+)-", RegexOption.IGNORE_CASE)
+                    .find(contentRange)?.groupValues?.getOrNull(1)?.toLongOrNull()
+                if (returnedStart != offset) {
+                    connection.disconnect()
+                    partial.delete()
+                    connection = (URL(activeLink.url).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 20_000
+                        readTimeout = 60_000
+                    }
+                    code = connection.responseCode
+                    if (code !in listOf(200, 206)) {
+                        connection.disconnect()
+                        error("Impossible de reprendre le téléchargement (HTTP $code).")
+                    }
+                }
+            }
             if (code !in listOf(200, 206)) {
                 connection.disconnect()
                 error("Le serveur de fichiers a répondu HTTP $code.")
