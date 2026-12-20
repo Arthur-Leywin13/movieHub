@@ -110,7 +110,7 @@ private object UiColors {
     val muted: Color @Composable get() = LocalMoviePalette.current.muted
     val text: Color @Composable get() = LocalMoviePalette.current.text
     val surfaceAlt: Color @Composable get() = if (background == Color(0xFF07090D)) Color(0xFF202630) else Color(0xFFE8E4DB)
-    val border: Color @Composable get() = if (background == Color(0xFF07090D)) UiColors.border else Color(0xFFD8D2C7)
+    val border: Color @Composable get() = if (background == Color(0xFF07090D)) Color(0xFF303640) else Color(0xFFD8D2C7)
     val selected: Color @Composable get() = accent.copy(alpha = if (background == Color(0xFF07090D)) 0.14f else 0.16f)
 }
 
