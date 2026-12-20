@@ -114,6 +114,19 @@ private object UiColors {
     val selected: Color @Composable get() = accent.copy(alpha = if (background == Color(0xFF07090D)) 0.14f else 0.16f)
 }
 
+@Composable
+private fun movieHubTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = UiColors.text,
+    unfocusedTextColor = UiColors.text,
+    focusedContainerColor = UiColors.panel,
+    unfocusedContainerColor = UiColors.panel,
+    focusedBorderColor = UiColors.accent,
+    unfocusedBorderColor = UiColors.border,
+    focusedLabelColor = UiColors.accent,
+    unfocusedLabelColor = UiColors.muted,
+    cursorColor = UiColors.accent
+)
+
 class MainActivity : ComponentActivity() {
     private val incomingShareUri = mutableStateOf<Uri?>(null)
     private val openDownloadsFromIntent = mutableStateOf(false)
@@ -1638,12 +1651,7 @@ private fun SearchScreen(query: String, onQuery: (String) -> Unit, onSelect: (Me
                     Icon(Icons.Default.Search, null, tint = UiColors.accent)
                 }
             },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = UiColors.accent,
-                unfocusedBorderColor = UiColors.border,
-                focusedTextColor = UiColors.text,
-                unfocusedTextColor = UiColors.text
-            )
+            colors = movieHubTextFieldColors()
         )
 
         when {
@@ -3196,12 +3204,12 @@ private fun AuthScreen(
         }
         Spacer(Modifier.height(18.dp))
         if (register) {
-            OutlinedTextField(value = displayName, onValueChange = { displayName = it }, label = { MovieHubText("Nom affiché") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = displayName, onValueChange = { displayName = it }, label = { MovieHubText("Nom affiché") }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = movieHubTextFieldColors())
             Spacer(Modifier.height(10.dp))
         }
-        OutlinedTextField(value = email, onValueChange = { email = it }, label = { MovieHubText("Adresse e-mail") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = email, onValueChange = { email = it }, label = { MovieHubText("Adresse e-mail") }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = movieHubTextFieldColors())
         Spacer(Modifier.height(10.dp))
-        OutlinedTextField(value = password, onValueChange = { password = it }, label = { MovieHubText("Mot de passe") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = password, onValueChange = { password = it }, label = { MovieHubText("Mot de passe") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth(), colors = movieHubTextFieldColors())
         if (register) MovieHubText("8 caractères minimum.", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
         if (error != null) MovieHubText(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
         Spacer(Modifier.height(18.dp))
