@@ -272,6 +272,8 @@ internal data class MediaItem(
 )
 
 internal object MoviesHubApi {
+    private class ApiHttpException(val statusCode: Int, message: String) : IllegalStateException(message)
+
     private fun request(path: String, method: String, body: JSONObject? = null, bearer: String? = null): String {
         val base = BuildConfig.API_BASE_URL.trimEnd('/')
         val connection = (URL(base + path).openConnection() as HttpURLConnection).apply {
@@ -292,7 +294,7 @@ internal object MoviesHubApi {
             val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
                 val message = runCatching { JSONObject(response).optString("message") }.getOrNull()
-                error(message?.takeIf { it.isNotBlank() } ?: "Erreur API HTTP $code")
+                throw ApiHttpException(code, message?.takeIf { it.isNotBlank() } ?: "Erreur API HTTP $code")
             }
             response
         } finally {
@@ -302,17 +304,38 @@ internal object MoviesHubApi {
 
     private fun get(path: String): String = request(path, "GET")
 
-    suspend fun authorizedPutRaw(path: String, session: AuthSessionData, body: JSONObject): Pair<AuthSessionData, String> = withContext(Dispatchers.IO) {
-        val active = if (session.expiresAtMillis <= System.currentTimeMillis() + 60_000L) {
-            val refreshed = JSONObject(request("/auth/refresh", "POST", JSONObject().put("refreshToken", session.refreshToken)))
-            val user = refreshed.getJSONObject("user")
-            AuthSessionData(SessionUser(user.getString("id"), user.getString("email"), user.getString("displayName")),
-                refreshed.getString("accessToken"), refreshed.getString("refreshToken"),
-                System.currentTimeMillis() + refreshed.optLong("expiresIn", 900L) * 1000L)
-        } else session
-        active to request(path, "PUT", body = body, bearer = active.accessToken)
+    private fun refreshSession(session: AuthSessionData): AuthSessionData {
+        val refreshed = JSONObject(request("/auth/refresh", "POST", JSONObject().put("refreshToken", session.refreshToken)))
+        val user = refreshed.getJSONObject("user")
+        return AuthSessionData(
+            SessionUser(user.getString("id"), user.getString("email"), user.getString("displayName")),
+            refreshed.getString("accessToken"),
+            refreshed.getString("refreshToken"),
+            System.currentTimeMillis() + refreshed.optLong("expiresIn", 900L) * 1000L
+        )
     }
 
+    private fun authorizedRequest(
+        path: String,
+        method: String,
+        session: AuthSessionData,
+        body: JSONObject? = null
+    ): Pair<AuthSessionData, String> {
+        var active = if (session.expiresAtMillis <= System.currentTimeMillis() + 60_000L) {
+            refreshSession(session)
+        } else session
+
+        try {
+            return active to request(path, method, body = body, bearer = active.accessToken)
+        } catch (error: ApiHttpException) {
+            if (error.statusCode != 401) throw error
+            active = refreshSession(active)
+            return active to request(path, method, body = body, bearer = active.accessToken)
+        }
+    }
+
+    suspend fun authorizedPutRaw(path: String, session: AuthSessionData, body: JSONObject): Pair<AuthSessionData, String> =
+        withContext(Dispatchers.IO) { authorizedRequest(path, "PUT", session, body) }
 
     suspend fun authenticateWithGoogle(firebaseIdToken: String): AuthSessionData = withContext(Dispatchers.IO) {
         val body = JSONObject()
@@ -347,48 +370,14 @@ internal object MoviesHubApi {
             )
         }
 
-    suspend fun authorizedGet(path: String, session: AuthSessionData): Pair<AuthSessionData, String> = withContext(Dispatchers.IO) {
-        val active = if (session.expiresAtMillis <= System.currentTimeMillis() + 60_000L) {
-            val refreshed = JSONObject(request("/auth/refresh", "POST", JSONObject().put("refreshToken", session.refreshToken)))
-            val user = refreshed.getJSONObject("user")
-            AuthSessionData(
-                SessionUser(user.getString("id"), user.getString("email"), user.getString("displayName")),
-                refreshed.getString("accessToken"),
-                refreshed.getString("refreshToken"),
-                System.currentTimeMillis() + refreshed.optLong("expiresIn", 900L) * 1000L
-            )
-        } else session
-        active to request(path, "GET", bearer = active.accessToken)
-    }
+    suspend fun authorizedGet(path: String, session: AuthSessionData): Pair<AuthSessionData, String> =
+        withContext(Dispatchers.IO) { authorizedRequest(path, "GET", session) }
 
-    suspend fun authorizedPost(path: String, session: AuthSessionData, body: JSONObject): Pair<AuthSessionData, String> = withContext(Dispatchers.IO) {
-        val active = if (session.expiresAtMillis <= System.currentTimeMillis() + 60_000L) {
-            val refreshed = JSONObject(request("/auth/refresh", "POST", JSONObject().put("refreshToken", session.refreshToken)))
-            val user = refreshed.getJSONObject("user")
-            AuthSessionData(
-                SessionUser(user.getString("id"), user.getString("email"), user.getString("displayName")),
-                refreshed.getString("accessToken"),
-                refreshed.getString("refreshToken"),
-                System.currentTimeMillis() + refreshed.optLong("expiresIn", 900L) * 1000L
-            )
-        } else session
-        active to request(path, "POST", body = body, bearer = active.accessToken)
-    }
+    suspend fun authorizedPost(path: String, session: AuthSessionData, body: JSONObject): Pair<AuthSessionData, String> =
+        withContext(Dispatchers.IO) { authorizedRequest(path, "POST", session, body) }
 
-    suspend fun putAuthorized(path: String, session: AuthSessionData, body: JSONObject? = null): AuthSessionData = withContext(Dispatchers.IO) {
-        val active = if (session.expiresAtMillis <= System.currentTimeMillis() + 60_000L) {
-            val refreshed = JSONObject(request("/auth/refresh", "POST", JSONObject().put("refreshToken", session.refreshToken)))
-            val user = refreshed.getJSONObject("user")
-            AuthSessionData(
-                SessionUser(user.getString("id"), user.getString("email"), user.getString("displayName")),
-                refreshed.getString("accessToken"),
-                refreshed.getString("refreshToken"),
-                System.currentTimeMillis() + refreshed.optLong("expiresIn", 900L) * 1000L
-            )
-        } else session
-        request(path, "PUT", body = body, bearer = active.accessToken)
-        active
-    }
+    suspend fun putAuthorized(path: String, session: AuthSessionData, body: JSONObject? = null): AuthSessionData =
+        withContext(Dispatchers.IO) { authorizedRequest(path, "PUT", session, body).first }
 
     suspend fun recordHistory(
         contentId: String,
@@ -407,20 +396,8 @@ internal object MoviesHubApi {
             .put("completed", durationSeconds > 0 && positionSeconds >= durationSeconds * 0.95)
     )
 
-    suspend fun deleteAuthorized(path: String, session: AuthSessionData): AuthSessionData = withContext(Dispatchers.IO) {
-        val active = if (session.expiresAtMillis <= System.currentTimeMillis() + 60_000L) {
-            val refreshed = JSONObject(request("/auth/refresh", "POST", JSONObject().put("refreshToken", session.refreshToken)))
-            val user = refreshed.getJSONObject("user")
-            AuthSessionData(
-                SessionUser(user.getString("id"), user.getString("email"), user.getString("displayName")),
-                refreshed.getString("accessToken"),
-                refreshed.getString("refreshToken"),
-                System.currentTimeMillis() + refreshed.optLong("expiresIn", 900L) * 1000L
-            )
-        } else session
-        request(path, "DELETE", bearer = active.accessToken)
-        active
-    }
+    suspend fun deleteAuthorized(path: String, session: AuthSessionData): AuthSessionData =
+        withContext(Dispatchers.IO) { authorizedRequest(path, "DELETE", session).first }
 
     suspend fun logout(refreshToken: String) = withContext(Dispatchers.IO) {
         request("/auth/logout", "POST", JSONObject().put("refreshToken", refreshToken))
