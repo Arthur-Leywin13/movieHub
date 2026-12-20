@@ -156,7 +156,7 @@ class PrivateDownloadWorker(
                 .build())
             // Foreground WorkManager keeps the download alive when the app leaves the screen.
             setForeground(notification(0))
-            val activeLink = publicDownloadLink(versionId)
+            var activeLink = publicDownloadLink(versionId)
             metadata.writeText(JSONObject()
                 .put("filename", activeLink.filename)
                 .put("sizeBytes", activeLink.sizeBytes)
@@ -186,6 +186,7 @@ class PrivateDownloadWorker(
             if (code == 401 || code == 403) {
                 connection.disconnect()
                 val refreshed = publicDownloadLink(versionId)
+                activeLink = refreshed
                 downloadUrl = refreshed.url
                 connection = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 20_000
@@ -194,24 +195,29 @@ class PrivateDownloadWorker(
                 }
                 code = connection.responseCode
             }
-            // A 206 response is safe to append only when the server confirms
-            // that the returned byte range starts exactly where our partial file ends.
-            if (offset > 0L && code == 206) {
-                val contentRange = connection.getHeaderField("Content-Range").orEmpty()
-                val returnedStart = Regex("^bytes\\s+(\\d+)-", RegexOption.IGNORE_CASE)
-                    .find(contentRange)?.groupValues?.getOrNull(1)?.toLongOrNull()
-                if (returnedStart != offset) {
+            // A 206 response is usable only if Content-Range starts at the
+            // exact requested offset. If a resume range is rejected, retry once
+            // from byte zero and validate that response too.
+            fun contentRangeStart(response: HttpURLConnection): Long? =
+                Regex("^bytes\\s+(\\d+)-", RegexOption.IGNORE_CASE)
+                    .find(response.getHeaderField("Content-Range").orEmpty())
+                    ?.groupValues?.getOrNull(1)?.toLongOrNull()
+
+            if (code == 206 && contentRangeStart(connection) != offset) {
+                if (offset <= 0L) {
                     connection.disconnect()
-                    partial.delete()
-                    connection = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 20_000
-                        readTimeout = 60_000
-                    }
-                    code = connection.responseCode
-                    if (code !in listOf(200, 206)) {
-                        connection.disconnect()
-                        error("Impossible de reprendre le téléchargement (HTTP $code).")
-                    }
+                    error("Le serveur a renvoyé une plage de fichier invalide.")
+                }
+                connection.disconnect()
+                partial.delete()
+                connection = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 20_000
+                    readTimeout = 60_000
+                }
+                code = connection.responseCode
+                if (code == 206 && contentRangeStart(connection) != 0L) {
+                    connection.disconnect()
+                    error("Le serveur a renvoyé une plage invalide après le redémarrage.")
                 }
             }
             if (code !in listOf(200, 206)) {
@@ -220,7 +226,7 @@ class PrivateDownloadWorker(
             }
 
             val append = offset > 0L && code == 206
-            if (offset > 0L && code == 200) partial.delete()
+            if (offset > 0L && !append) partial.delete()
             val startingBytes = if (append) offset else 0L
             val totalBytes = activeLink.sizeBytes.takeIf { it > 0L } ?: connection.getHeaderFieldLong("Content-Length", -1L).let { if (it > 0) it + startingBytes else -1L }
             connection.inputStream.use { input ->
