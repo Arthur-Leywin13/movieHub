@@ -2464,7 +2464,7 @@ private fun SeriesDownloadGroup(
                                             Icon(Icons.Default.PlayArrow, "Regarder maintenant", tint = UiColors.accent)
                                         }
                                     }
-                                    IconButton(onClick = { WorkManager.getInstance(context).cancelWorkById(info.id) }) {
+                                    IconButton(onClick = { pausePrivateDownload(context, versionId) }) {
                                         Icon(Icons.Default.Pause, "Pause", tint = UiColors.accent)
                                     }
                                 }
@@ -2503,7 +2503,7 @@ private fun SeriesDownloadGroup(
                                 val versionId = info.progress.getString("versionId") ?: info.tagValue("versionId:")
                                 if (versionId != null) {
                                     IconButton(onClick = {
-                                        enqueuePrivateDownload(context, null, VideoVersion(versionId, label, null, null), title, posterUrl)
+                                        enqueuePrivateDownload(context, null, VideoVersion(versionId, label, null, null), title, posterUrl, replaceExisting = true)
                                     }) { Icon(Icons.Default.PlayArrow, "Reprendre le téléchargement", tint = UiColors.accent) }
                                 }
                             }
@@ -2574,7 +2574,12 @@ private fun SeriesLibraryCard(
 
 private fun WorkInfo.tagValue(prefix: String): String? = tags.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)?.takeIf { it.isNotBlank() }
 
-private fun enqueuePrivateDownload(context: Context, item: MediaItem?, version: VideoVersion, titleOverride: String? = null, posterUrl: String? = item?.poster) {
+private fun pausePrivateDownload(context: Context, versionId: String?) {
+    if (versionId.isNullOrBlank()) return
+    WorkManager.getInstance(context).cancelUniqueWork("moviehub-download-$versionId")
+}
+
+private fun enqueuePrivateDownload(context: Context, item: MediaItem?, version: VideoVersion, titleOverride: String? = null, posterUrl: String? = item?.poster, replaceExisting: Boolean = false) {
     val title = titleOverride ?: item?.title ?: "Film Movie X"
     val activity = context.findActivity()
     if (android.os.Build.VERSION.SDK_INT >= 33 &&
@@ -2603,7 +2608,7 @@ private fun enqueuePrivateDownload(context: Context, item: MediaItem?, version: 
         .build()
     WorkManager.getInstance(context).enqueueUniqueWork(
         "moviehub-download-${version.id}",
-        ExistingWorkPolicy.KEEP,
+        if (replaceExisting) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
         request
     )
 }
@@ -2790,7 +2795,7 @@ private fun DownloadsScreen(
                                                 MovieHubText("Regarder", color = UiColors.accent)
                                             }
                                         }
-                                        TextButton(onClick = { WorkManager.getInstance(context).cancelWorkById(info.id) }) { Icon(Icons.Default.Pause, null, tint = UiColors.accent); Spacer(Modifier.width(4.dp)); MovieHubText("Pause", color = UiColors.accent) }
+                                        TextButton(onClick = { pausePrivateDownload(context, versionId) }) { Icon(Icons.Default.Pause, null, tint = UiColors.accent); Spacer(Modifier.width(4.dp)); MovieHubText("Pause", color = UiColors.accent) }
                                     }
                                 }
                                 WorkInfo.State.SUCCEEDED -> {
@@ -2837,7 +2842,7 @@ private fun DownloadsScreen(
                                     MovieHubText("En pause • fichier partiel conservé en privé", color = UiColors.muted, fontSize = 12.sp)
                                     val versionId = info.progress.getString("versionId") ?: info.tagValue("versionId:")
                                     if (versionId != null) {
-                                        TextButton(onClick = { enqueuePrivateDownload(context, null, VideoVersion(versionId, label, null, null), title, posterUrl) }) {
+                                        TextButton(onClick = { enqueuePrivateDownload(context, null, VideoVersion(versionId, label, null, null), title, posterUrl, replaceExisting = true) }) {
                                             MovieHubText("Reprendre", color = UiColors.accent)
                                         }
                                     }
@@ -2846,7 +2851,7 @@ private fun DownloadsScreen(
                                     MovieHubText(info.outputData.getString("error") ?: "Échec du téléchargement", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                                     val versionId = info.progress.getString("versionId") ?: info.tagValue("versionId:")
                                     if (versionId != null) {
-                                        TextButton(onClick = { enqueuePrivateDownload(context, null, VideoVersion(versionId, label, null, null), title, posterUrl) }) {
+                                        TextButton(onClick = { enqueuePrivateDownload(context, null, VideoVersion(versionId, label, null, null), title, posterUrl, replaceExisting = true) }) {
                                             MovieHubText("Réessayer", color = UiColors.accent)
                                         }
                                     }
