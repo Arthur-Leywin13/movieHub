@@ -176,7 +176,8 @@ class PrivateDownloadWorker(
                 .putLong("totalBytes", activeLink.sizeBytes)
                 .build())
             setForeground(notification(initialPercent))
-            var connection = (URL(activeLink.url).openConnection() as HttpURLConnection).apply {
+            var downloadUrl = activeLink.url
+            var connection = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 20_000
                 readTimeout = 60_000
                 if (offset > 0L) setRequestProperty("Range", "bytes=$offset-")
@@ -185,7 +186,8 @@ class PrivateDownloadWorker(
             if (code == 401 || code == 403) {
                 connection.disconnect()
                 val refreshed = publicDownloadLink(versionId)
-                connection = (URL(refreshed.url).openConnection() as HttpURLConnection).apply {
+                downloadUrl = refreshed.url
+                connection = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 20_000
                     readTimeout = 60_000
                     if (offset > 0L) setRequestProperty("Range", "bytes=$offset-")
@@ -201,7 +203,7 @@ class PrivateDownloadWorker(
                 if (returnedStart != offset) {
                     connection.disconnect()
                     partial.delete()
-                    connection = (URL(activeLink.url).openConnection() as HttpURLConnection).apply {
+                    connection = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
                         connectTimeout = 20_000
                         readTimeout = 60_000
                     }
