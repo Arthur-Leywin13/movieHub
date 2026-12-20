@@ -934,6 +934,7 @@ private fun MoviesHubApp(
                         )
                         Screen.PROFILE -> ProfileScreen(
                             session = session,
+                            onSessionUpdated = { updated -> session = updated; SecureSessionStore.save(context, updated) },
                             onLogin = { navigate(Screen.AUTH) },
                             onFavorites = {
                                 if (session == null) navigate(Screen.AUTH) else {
@@ -2925,7 +2926,7 @@ private fun Boolean?.orFalse(): Boolean = this ?: false
 private data class ProfileDeviceOption(val id: String, val name: String, val platform: String, val current: Boolean)
 
 @Composable
-private fun ProfileScreen(session: AuthSessionData?, onLogin: () -> Unit, onFavorites: () -> Unit, onHistory: () -> Unit, onLogout: () -> Unit, onSettings: () -> Unit) {
+private fun ProfileScreen(session: AuthSessionData?, onSessionUpdated: (AuthSessionData) -> Unit, onLogin: () -> Unit, onFavorites: () -> Unit, onHistory: () -> Unit, onLogout: () -> Unit, onSettings: () -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var uid by remember { mutableStateOf<String?>(null) }
@@ -2945,9 +2946,9 @@ private fun ProfileScreen(session: AuthSessionData?, onLogin: () -> Unit, onFavo
         val current = session ?: return@LaunchedEffect
         runCatching {
             val (updated, raw) = MoviesHubApi.authorizedGet("/me/uid", current)
-            SecureSessionStore.save(context, updated)
-            JSONObject(raw).optString("uid").takeIf { it.isNotBlank() && it != "null" }
-                ?: error("L’identifiant du compte est vide.")
+            onSessionUpdated(updated)
+            JSONObject(raw).optString("uid").trim().takeIf { it.isNotBlank() && it != "null" }
+                ?: error("Le serveur n’a pas renvoyé l’identifiant du compte.")
         }.onSuccess { uid = it }
             .onFailure { uidError = it.message ?: "Identifiant indisponible." }
     }
@@ -2994,7 +2995,7 @@ private fun ProfileScreen(session: AuthSessionData?, onLogin: () -> Unit, onFavo
                 scope.launch {
                     runCatching { MoviesHubApi.authorizedGet("/me/subscription", session) }
                         .onSuccess { (updated, raw) ->
-                            SecureSessionStore.save(context, updated)
+                            onSessionUpdated(updated)
                             val root = JSONObject(raw)
                             val subscription = root.optJSONObject("subscription")
                             hasSubscription = subscription != null
@@ -3089,7 +3090,7 @@ private fun ProfileScreen(session: AuthSessionData?, onLogin: () -> Unit, onFavo
                         runCatching {
                             MoviesHubApi.authorizedPutRaw("/me/subscription/devices", current, JSONObject().put("sessionIds", org.json.JSONArray(deviceSelectedIds.toList())))
                         }.onSuccess { (updated, _) ->
-                            SecureSessionStore.save(context, updated)
+                            onSessionUpdated(updated)
                             deviceDialog = false
                         }.onFailure { deviceMessage = "Impossible d'enregistrer la sélection." }
                         deviceBusy = false
