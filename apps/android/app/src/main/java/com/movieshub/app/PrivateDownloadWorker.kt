@@ -263,9 +263,13 @@ class PrivateDownloadWorker(
             if (activeLink.sizeBytes > 0 && partial.length() != activeLink.sizeBytes) error("Fichier incomplet : ${partial.length()} / ${activeLink.sizeBytes} octets.")
             if (output.exists()) output.delete()
             if (!partial.renameTo(output)) error("Impossible d’enregistrer le fichier dans l’espace privé.")
-            metadata.delete()
+            metadata.writeText(JSONObject()
+                .put("filename", output.name)
+                .put("sizeBytes", output.length())
+                .put("completed", true)
+                .toString())
             postCompletionNotification(title)
-            Result.success(Data.Builder().putString("title", title).putString("versionLabel", label).putString("filePath", output.absolutePath).putString("posterUrl", inputData.getString("posterUrl")).putLong("sizeBytes", output.length()).build())
+            Result.success(Data.Builder().putString("title", title).putString("versionLabel", label).putString("versionId", versionId).putString("filePath", output.absolutePath).putString("posterUrl", inputData.getString("posterUrl")).putLong("sizeBytes", output.length()).build())
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: IOException) {
