@@ -3335,33 +3335,36 @@ private fun SocialLinksSection(compact: Boolean = false) {
             }
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(
-                    onClick = {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com/movie_x199?hvrq=dmp3bDJyZmd0dXll")))
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                    Surface(
+                        modifier = Modifier.size(54.dp).clickable {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com/movie_x199?hvrq=dmp3bDJyZmd0dXll"))) }
+                        },
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xFF7B2C66).copy(alpha = 0.2f)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.CameraAlt, "Instagram", tint = Color(0xFFE879B9), modifier = Modifier.size(28.dp))
                         }
-                    },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = UiColors.accent)
-                ) {
-                    MovieHubText("Instagram")
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
+                    }
+                    MovieHubText("Instagram", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
                 }
-                OutlinedButton(
-                    onClick = {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.tiktok.com/@movie.x1990?_r=1&_t=ZS-9BeIX3GV2Gn")))
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                    Surface(
+                        modifier = Modifier.size(54.dp).clickable {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.tiktok.com/@movie.x1990?_r=1&_t=ZS-9BeIX3GV2Gn"))) }
+                        },
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xFF20D5D2).copy(alpha = 0.16f)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.MusicNote, "TikTok", tint = Color(0xFF20D5D2), modifier = Modifier.size(30.dp))
                         }
-                    },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = UiColors.accent)
-                ) {
-                    MovieHubText("TikTok")
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
+                    }
+                    MovieHubText("TikTok", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
                 }
             }
         }
