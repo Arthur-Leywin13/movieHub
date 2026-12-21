@@ -3054,8 +3054,14 @@ private fun ProfileScreen(session: AuthSessionData?, onSessionUpdated: (AuthSess
                     MovieHubText("MoviesHub Premium", color = UiColors.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     MovieHubText("Choisis un forfait mensuel ou offre-le avec l’UID du bénéficiaire.", color = UiColors.muted, fontSize = 12.sp)
                     Button(onClick = {
+                        if (purchaseMessage?.contains("activé", true) == true) {
+                            purchaseReference = null
+                            purchaseUrl = null
+                            purchaseMessage = null
+                        } else if (purchaseReference == null) {
+                            purchaseMessage = null
+                        }
                         purchaseDialog = true
-                        purchaseMessage = null
                     }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = UiColors.accent, contentColor = UiColors.background)) {
                         MovieHubText(if (hasSubscription) "Renouveler / offrir Premium" else "Voir les forfaits Premium")
                     }
@@ -3188,7 +3194,7 @@ private fun ProfileScreen(session: AuthSessionData?, onSessionUpdated: (AuthSess
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End) {
                     TextButton(
-                        enabled = !purchaseBusy && (purchaseReference == null || purchaseUrl != null),
+                        enabled = !purchaseBusy && purchaseReference == null,
                         onClick = {
                             val current = session ?: return@TextButton
                             purchaseBusy = true
@@ -3217,6 +3223,15 @@ private fun ProfileScreen(session: AuthSessionData?, onSessionUpdated: (AuthSess
                             }
                         }
                     ) { MovieHubText("Continuer vers le paiement", color = UiColors.accent, fontSize = 12.sp) }
+                    if (purchaseUrl != null) {
+                        TextButton(
+                            enabled = !purchaseBusy,
+                            onClick = {
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(purchaseUrl))) }
+                                    .onFailure { purchaseMessage = "Impossible d’ouvrir le lien de paiement." }
+                            }
+                        ) { MovieHubText("Rouvrir la page de paiement", color = UiColors.accent, fontSize = 12.sp) }
+                    }
                     TextButton(
                         enabled = !purchaseBusy && purchaseReference != null,
                         onClick = {
@@ -3237,7 +3252,11 @@ private fun ProfileScreen(session: AuthSessionData?, onSessionUpdated: (AuthSess
                                             purchaseMessage = if (purchaseForGift) "Cadeau Premium activé pour le bénéficiaire." else "Abonnement activé avec succès."
                                             if (!purchaseForGift) hasSubscription = true
                                         }
-                                        "FAILED", "REFUNDED" -> purchaseMessage = "Le paiement n’a pas été validé. Vérifie auprès de ton opérateur avant de recommencer."
+                                        "FAILED", "REFUNDED" -> {
+                                            purchaseMessage = "Le paiement n’a pas été validé. Vérifie auprès de ton opérateur avant de recommencer."
+                                            purchaseReference = null
+                                            purchaseUrl = null
+                                        }
                                         else -> purchaseMessage = "Paiement encore en attente. Attends la confirmation puis vérifie à nouveau."
                                     }
                                 }.onFailure { purchaseMessage = it.message ?: "Impossible de vérifier le paiement." }
