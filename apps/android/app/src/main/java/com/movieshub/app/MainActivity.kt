@@ -92,6 +92,9 @@ import java.net.URL
 import java.io.File
 import java.util.concurrent.TimeUnit
 import com.startapp.sdk.adsbase.StartAppAd
+import com.startapp.sdk.adsbase.StartAppSDK
+import com.startapp.sdk.adsbase.model.AdPreferences
+import com.startapp.sdk.ads.banner.Banner
 
 private data class MoviePalette(
     val background: Color,
@@ -136,13 +139,20 @@ class MainActivity : ComponentActivity() {
         if (isFinishing || isDestroyed || playerScreenVisible) return
         val prefs = getSharedPreferences("moviehub_ad_prefs", MODE_PRIVATE)
         val now = System.currentTimeMillis()
-        if (now - prefs.getLong("last_interstitial_at", 0L) < 5 * 60 * 1000L) return
+        if (now - prefs.getLong("last_interstitial_at", 0L) < 180 * 1000L) return
         val displayed = runCatching { StartAppAd.showAd(this) }.getOrDefault(false)
         if (displayed) prefs.edit().putLong("last_interstitial_at", now).apply()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        runCatching {
+            if (BuildConfig.DEBUG) StartAppSDK.setTestAdsEnabled(true)
+            StartAppSDK.initParams(applicationContext, "211966519")
+                .setReturnAdsEnabled(false)
+                .setCallback { }
+                .init()
+        }
         incomingShareUri.value = extractIncomingVideo(intent)
         openDownloadsFromIntent.value = intent?.getBooleanExtra("open_downloads", false) == true
         setContent {
@@ -618,6 +628,21 @@ private fun MoviesHubApp(
         }
     }
     var session by remember { mutableStateOf(SecureSessionStore.read(context)) }
+    var adsAllowed by remember { mutableStateOf(session == null) }
+    LaunchedEffect(session?.user?.id) {
+        val current = session
+        if (current == null) {
+            adsAllowed = true
+        } else {
+            adsAllowed = false
+            runCatching { MoviesHubApi.authorizedGet("/me/subscription", current) }
+                .onSuccess { (updated, raw) ->
+                    session = updated
+                    SecureSessionStore.save(context, updated)
+                    adsAllowed = !JSONObject(raw).optJSONObject("benefits")?.optBoolean("adsDisabled", false).orFalse()
+                }
+        }
+    }
     val preferences = remember { context.getSharedPreferences("moviehub_preferences", 0) }
     var themeMode by remember {
         mutableStateOf(preferences.getString("theme", "Sombre") ?: "Sombre")
@@ -750,7 +775,7 @@ private fun MoviesHubApp(
                 ) {
                     when (screen) {
                         Screen.HOME -> HomeScreen(
-                            media, loading, error,
+                            media, loading, error, adsAllowed,
                             onFilterChange = { filter ->
                                 val type = when (filter) {
                                     "Films" -> "MOVIE"
@@ -1197,8 +1222,20 @@ private fun FilterChips(active: String, onSelect: (String) -> Unit) {
 }
 
 @Composable
+private fun StartIoBannerAd(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    AndroidView(
+        modifier = modifier.wrapContentHeight(),
+        factory = {
+            val preferences = AdPreferences().apply { setAdTag("home_banner") }
+            Banner(it, preferences)
+        }
+    )
+}
+
+@Composable
 private fun HomeScreen(
-    media: List<MediaItem>, loading: Boolean, error: String?,
+    media: List<MediaItem>, loading: Boolean, error: String?, showAds: Boolean,
     onFilterChange: (String) -> Unit,
     onCategories: () -> Unit, onSearch: () -> Unit, onSelect: (MediaItem) -> Unit
 ) {
@@ -1339,6 +1376,13 @@ private fun HomeScreen(
                         )
                     }
                 }
+            }
+        }
+        if (showAds) {
+            item {
+                StartIoBannerAd(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+                )
             }
         }
         item {
