@@ -13,6 +13,7 @@ import android.net.Uri
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -2609,8 +2610,24 @@ private fun pausePrivateDownload(context: Context, versionId: String?) {
     WorkManager.getInstance(context).cancelUniqueWork("moviehub-download-$versionId")
 }
 
+private fun completedPrivateDownload(context: Context, versionId: String): File? = runCatching {
+    val directory = File(context.filesDir, "downloads")
+    val metadata = File(directory, "$versionId.json")
+    if (!metadata.isFile) return@runCatching null
+    val json = JSONObject(metadata.readText())
+    if (!json.optBoolean("completed", false)) return@runCatching null
+    val filename = json.optString("filename").takeIf { it.isNotBlank() } ?: return@runCatching null
+    val file = File(directory, filename)
+    val expectedSize = json.optLong("sizeBytes", 0L)
+    file.takeIf { it.isFile && (expectedSize <= 0L || it.length() == expectedSize) }
+}.getOrNull()
+
 private fun enqueuePrivateDownload(context: Context, item: MediaItem?, version: VideoVersion, titleOverride: String? = null, posterUrl: String? = item?.poster, replaceExisting: Boolean = false) {
     val title = titleOverride ?: item?.title ?: "Film Movie X"
+    if (!replaceExisting && completedPrivateDownload(context, version.id) != null) {
+        Toast.makeText(context, "Ce fichier est déjà téléchargé.", Toast.LENGTH_SHORT).show()
+        return
+    }
     val activity = context.findActivity()
     if (android.os.Build.VERSION.SDK_INT >= 33 &&
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
@@ -2856,6 +2873,8 @@ private fun DownloadsScreen(
                                             onClick = {
                                                 scope.launch {
                                                     savedFile?.delete()
+                                                    info.progress.getString("versionId")?.let { File(context.filesDir, "downloads/$it.json").delete() }
+                                                    info.tags.firstOrNull { it.startsWith("versionId:") }?.removePrefix("versionId:")?.let { File(context.filesDir, "downloads/$it.json").delete() }
                                                     WorkManager.getInstance(context).pruneWork()
                                                 }
                                             },
@@ -2869,11 +2888,14 @@ private fun DownloadsScreen(
                                     }
                                 }
                                 WorkInfo.State.CANCELLED -> {
-                                    MovieHubText("En pause • fichier partiel conservé en privé", color = UiColors.muted, fontSize = 12.sp)
+                                    MovieHubText("En pause — " + percent.coerceIn(0, 99) + " % conservés", color = UiColors.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    if (percent > 0) LinearProgressIndicator(progress = { percent.coerceIn(0, 99) / 100f }, color = UiColors.accent, trackColor = UiColors.border, modifier = Modifier.fillMaxWidth())
                                     val versionId = info.progress.getString("versionId") ?: info.tagValue("versionId:")
                                     if (versionId != null) {
-                                        TextButton(onClick = { enqueuePrivateDownload(context, null, VideoVersion(versionId, label, null, null), title, posterUrl, replaceExisting = true) }) {
-                                            MovieHubText("Reprendre", color = UiColors.accent)
+                                        Button(onClick = { enqueuePrivateDownload(context, null, VideoVersion(versionId, label, null, null), title, posterUrl, replaceExisting = true) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = UiColors.accent, contentColor = UiColors.background)) {
+                                            Icon(Icons.Default.PlayArrow, null)
+                                            Spacer(Modifier.width(7.dp))
+                                            MovieHubText("Reprendre le téléchargement", fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
@@ -2968,6 +2990,7 @@ private fun ProfileScreen(session: AuthSessionData?, onSessionUpdated: (AuthSess
     var deviceMax by remember { mutableIntStateOf(1) }
     var hasSubscription by remember { mutableStateOf(false) }
     var deviceMessage by remember { mutableStateOf<String?>(null) }
+    var profileInfoDialog by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(session?.user?.id, uidReload) {
         uid = null
@@ -3076,12 +3099,43 @@ private fun ProfileScreen(session: AuthSessionData?, onSessionUpdated: (AuthSess
         SocialLinksSection()
         Spacer(Modifier.height(12.dp))
         listOf("Aide & support", "À propos").forEach { label ->
-            Row(Modifier.fillMaxWidth().clickable {}.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clickable { profileInfoDialog = label }.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (label == "Aide & support") Icons.Default.HelpOutline else Icons.Default.Info, null, tint = UiColors.accent)
+                Spacer(Modifier.width(12.dp))
                 MovieHubText(label, color = UiColors.text, modifier = Modifier.weight(1f))
                 Icon(Icons.Default.ChevronRight, null, tint = UiColors.accent)
             }
             HorizontalDivider(color = UiColors.border)
         }
+    }
+    if (profileInfoDialog != null) {
+        val isSupport = profileInfoDialog == "Aide & support"
+        AlertDialog(
+            onDismissRequest = { profileInfoDialog = null },
+            title = { MovieHubText(profileInfoDialog!!, color = UiColors.text, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (isSupport) {
+                        MovieHubText("Besoin d'aide avec un téléchargement, ton compte ou un abonnement ?", color = UiColors.muted, fontSize = 13.sp)
+                        MovieHubText("• Téléchargement bloqué : vérifie ta connexion puis utilise Reprendre dans Téléchargements.", color = UiColors.text, fontSize = 12.sp)
+                        MovieHubText("• Compte ou abonnement : garde ton UID à portée de main.", color = UiColors.text, fontSize = 12.sp)
+                        MovieHubText("• Assistance directe : écris-nous sur Instagram.", color = UiColors.text, fontSize = 12.sp)
+                    } else {
+                        MovieHubText("Movie X / MoviesHub", color = UiColors.accent, fontWeight = FontWeight.SemiBold)
+                        MovieHubText("Films, séries et animes avec téléchargements privés pour regarder hors connexion.", color = UiColors.muted, fontSize = 13.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                if (isSupport) TextButton(onClick = {
+                    profileInfoDialog = null
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com/movie_x199?hvrq=dmp3bDJyZmd0dXll"))) }
+                }) { MovieHubText("Contacter le support", color = UiColors.accent) }
+                else TextButton(onClick = { profileInfoDialog = null }) { MovieHubText("Fermer", color = UiColors.accent) }
+            },
+            dismissButton = { TextButton(onClick = { profileInfoDialog = null }) { MovieHubText("Fermer", color = UiColors.muted) } },
+            containerColor = UiColors.panel
+        )
     }
     if (deviceDialog) {
         AlertDialog(
