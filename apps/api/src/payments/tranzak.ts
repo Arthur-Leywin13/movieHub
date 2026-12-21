@@ -6,7 +6,7 @@ export type TranzakMethod = 'moncash' | 'natcash' | 'card';
 
 export interface TranzakPayment {
   transaction_id: string;
-  amount: string;
+  amount: string | number;
   currency: string;
   status: string;
   payment_url?: string;
@@ -82,8 +82,12 @@ export class TranzakClient {
     if (!Number.isSafeInteger(input.amountGdes) || input.amountGdes < 1) {
       throw new Error('Montant Tranzak invalide');
     }
-    const payload = await this.call('/payments', {
+    // Tranzak's hosted checkout is required for cards: /payments returns widget
+    // secrets, while /checkout-sessions returns a hosted payment_url suitable for Android.
+    const isCard = input.paymentMethod === 'card';
+    const payload = await this.call(isCard ? '/checkout-sessions' : '/payments', {
       method: 'POST',
+      ...(isCard ? { headers: { 'Idempotency-Key': input.reference } } : {}),
       body: JSON.stringify({
         amount: input.amountGdes,
         currency: 'HTG',
@@ -99,7 +103,8 @@ export class TranzakClient {
     const amount = payload['amount'];
     const currency = payload['currency'];
     const status = payload['status'];
-    if (typeof transactionId !== 'string' || typeof amount !== 'string' ||
+    if (typeof transactionId !== 'string' ||
+        (typeof amount !== 'string' && typeof amount !== 'number') ||
         typeof currency !== 'string' || typeof status !== 'string') {
       throw new Error('Réponse Tranzak incomplète');
     }
@@ -109,7 +114,7 @@ export class TranzakClient {
       currency,
       status,
       ...(typeof payload['payment_url'] === 'string' ? { payment_url: payload['payment_url'] } : {}),
-      reference: input.reference,
+      reference: typeof payload['reference'] === 'string' ? payload['reference'] : input.reference,
     };
   }
 
