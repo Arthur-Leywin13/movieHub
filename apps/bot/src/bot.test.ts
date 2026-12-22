@@ -492,11 +492,9 @@ test('personnaliser : nouvelle saison, nouveaux épisodes, version d’un nouvel
 
   await openCard(admin, c['id'], 'anime custom');
   await admin.press(`act:epversion:${c['id']}`);
-  await admin.say('1');
-  assert.equal(admin.hasButton('Épisode 1'), true);
-  await admin.press('c:new');
-  assert.equal(admin.hasButton('2'), false, 'le nouvel épisode demande une saisie manuelle');
-  await admin.say('2');
+  await admin.say('1'); // numéro de saison saisi manuellement
+  assert.equal(admin.hasButton('Épisode 1'), false, 'le bot ne propose plus la liste des épisodes');
+  await admin.say('2'); // numéro absent : création directe de l’épisode 2
   await admin.file('video', 'e2.mkv', 1 * MiB, 'video/x-matroska');
   await admin.press('m:fr');
   await admin.press('ok');
