@@ -475,7 +475,7 @@ test('personnaliser : nouvelle saison, nouveaux épisodes, version d’un nouvel
 
   await openCard(admin, c['id'], 'anime custom');
   await admin.press(`act:episodes:${c['id']}`);
-  await admin.press('Saison 1');
+  await admin.say('1');
   await admin.press('c:add');
   await admin.say('1');
   await admin.file('video', 'e1.mkv', 1 * MiB, 'video/x-matroska');
@@ -492,7 +492,7 @@ test('personnaliser : nouvelle saison, nouveaux épisodes, version d’un nouvel
 
   await openCard(admin, c['id'], 'anime custom');
   await admin.press(`act:epversion:${c['id']}`);
-  await admin.press('Saison 1');
+  await admin.say('1');
   assert.equal(admin.hasButton('Épisode 1'), true);
   await admin.press('c:new');
   assert.equal(admin.hasButton('2'), false, 'le nouvel épisode demande une saisie manuelle');
