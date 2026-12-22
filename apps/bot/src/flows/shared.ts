@@ -9,8 +9,6 @@ export function langOptions(ctx: StepCtx, key?: string): Option[] {
   return (announced.length ? all.filter((l) => announced.includes(l.code)) : all).map((l) => ({ label: `${l.name} (${l.code})`, value: l.code }));
 }
 
-export const nextNumber = (d: Data): number => ((d['episodes'] as { number: number }[] | undefined) ?? []).reduce((m, e) => Math.max(m, e.number), 0) + 1;
-
 /** Étapes d'ajout d'épisodes (boucle) : d.episodes = [{ number, versions: [{ file, audio, subs }] }]. */
 export function episodeSteps(): StepDef[] {
   return [
@@ -26,7 +24,7 @@ export function episodeSteps(): StepDef[] {
       next: (v) => (v === 'add' ? ['epNumber', 'epVideo', 'epAudio', 'epSubs', 'epMore'] : v === 'lang' ? ['epVideo', 'epAudio', 'epSubs', 'epMore'] : []),
     }),
     numberStep({
-      id: 'epNumber', prompt: "Numéro de l'épisode ?", min: 1, max: 9999, suggest: nextNumber,
+      id: 'epNumber', prompt: "Numéro de l'épisode ?", min: 1, max: 9999,
       validate: (n, d) => (d['episodes'].some((e: { number: number }) => e.number === n) ? `L'épisode ${n} existe déjà dans cette saisie.` : null),
       apply: (d, v) => d['episodes'].push({ number: v, versions: [] }),
     }),
@@ -64,6 +62,6 @@ export function versionSteps(o: { optionalFile: boolean; announcedKey?: string; 
 }
 
 export const seasonSteps = (): StepDef[] => [
-  numberStep({ id: 'seasonNumber', prompt: 'Numéro de la saison ?', min: 0, max: 200, suggest: (d) => d['nextSeason'] ?? 1, apply: (d, v) => (d['seasonNumber'] = v) }),
+  numberStep({ id: 'seasonNumber', prompt: 'Numéro de la saison ?', min: 0, max: 200, apply: (d, v) => (d['seasonNumber'] = v) }),
   dateStep({ id: 'seasonDate', prompt: 'Date de sortie officielle de la saison ?', apply: (d, v) => (d['seasonDate'] = v) }),
 ];

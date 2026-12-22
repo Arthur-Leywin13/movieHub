@@ -2348,6 +2348,19 @@ private data class SeriesDownloadEntry(
 private fun WorkInfo.downloadTitle(): String =
     outputData.getString("title") ?: progress.getString("title") ?: tagValue("title:") ?: "Téléchargement Movie X"
 
+private fun formatDownloadBytes(bytes: Long): String {
+    val value = bytes.coerceAtLeast(0L)
+    val kib = 1024.0
+    val mib = kib * 1024.0
+    val gib = mib * 1024.0
+    return when {
+        value >= gib -> String.format(java.util.Locale.FRANCE, "%.1f Go", value / gib)
+        value >= mib -> String.format(java.util.Locale.FRANCE, "%.1f Mo", value / mib)
+        value >= kib -> String.format(java.util.Locale.FRANCE, "%.0f Ko", value / kib)
+        else -> "$value o"
+    }
+}
+
 private fun WorkInfo.seriesDownloadEntry(): SeriesDownloadEntry? {
     val match = Regex("^(.+?)\\s*-\\s*Saison\\s+(\\d+)\\s*-\\s*Épisode\\s+(\\d+)$", RegexOption.IGNORE_CASE)
         .find(downloadTitle()) ?: return null
@@ -2427,6 +2440,13 @@ private fun SeriesDownloadGroup(
                         "progressPercent",
                         if (info.state == WorkInfo.State.SUCCEEDED) 100 else 0
                     )
+                    val downloadedBytes = info.progress.getLong("downloadedBytes", 0L)
+                    val totalBytes = info.progress.getLong("totalBytes", 0L)
+                    val transferSize = if (totalBytes > 0L) {
+                        "${formatDownloadBytes(downloadedBytes)} / ${formatDownloadBytes(totalBytes)}"
+                    } else {
+                        "${formatDownloadBytes(downloadedBytes)} téléchargés"
+                    }
                     val savedFile = info.outputData.getString("filePath")?.let(::File)
                     val isReady = info.state == WorkInfo.State.SUCCEEDED && savedFile?.isFile == true
                     var actionsExpanded by remember(info.id) { mutableStateOf(false) }
@@ -2474,6 +2494,7 @@ private fun SeriesDownloadGroup(
                             when (info.state) {
                                 WorkInfo.State.RUNNING -> {
                                     MovieHubText("Téléchargement • $percent %", color = UiColors.accent, fontSize = 10.sp)
+                                    MovieHubText(transferSize, color = UiColors.muted, fontSize = 10.sp)
                                     LinearProgressIndicator(progress = { percent / 100f }, color = UiColors.accent, trackColor = UiColors.border, modifier = Modifier.fillMaxWidth())
                                 }
                                 WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED ->
@@ -2803,6 +2824,13 @@ private fun DownloadsScreen(
                     val title = info.outputData.getString("title") ?: info.progress.getString("title") ?: info.tagValue("title:") ?: "Téléchargement Movie X"
                     val label = info.outputData.getString("versionLabel") ?: info.progress.getString("versionLabel") ?: info.tagValue("versionLabel:") ?: "Vidéo"
                     val percent = info.progress.getInt("progressPercent", if (info.state == WorkInfo.State.SUCCEEDED) 100 else 0)
+                    val downloadedBytes = info.progress.getLong("downloadedBytes", 0L)
+                    val totalBytes = info.progress.getLong("totalBytes", 0L)
+                    val transferSize = if (totalBytes > 0L) {
+                        "${formatDownloadBytes(downloadedBytes)} / ${formatDownloadBytes(totalBytes)}"
+                    } else {
+                        "${formatDownloadBytes(downloadedBytes)} téléchargés"
+                    }
                     val posterUrl = info.progress.getString("posterUrl") ?: info.tagValue("posterUrl:")
                     Card(colors = CardDefaults.cardColors(containerColor = UiColors.panel), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -2825,6 +2853,7 @@ private fun DownloadsScreen(
                                     if (info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED || info.state == WorkInfo.State.BLOCKED) {
                                         MovieHubText(if (info.state == WorkInfo.State.RUNNING) "Téléchargement en cours" else "En attente du réseau", color = UiColors.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                         MovieHubText("$percent %", color = UiColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                        MovieHubText(transferSize, color = UiColors.muted, fontSize = 11.sp)
                                     } else if (info.state == WorkInfo.State.CANCELLED) {
                                         MovieHubText("En pause • $percent % conservés", color = UiColors.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                     }
@@ -3250,7 +3279,19 @@ private fun ProfileScreen(session: AuthSessionData?, onSessionUpdated: (AuthSess
                                     when (status) {
                                         "SUCCEEDED" -> {
                                             purchaseMessage = if (purchaseForGift) "Cadeau Premium activé pour le bénéficiaire." else "Abonnement activé avec succès."
-                                            if (!purchaseForGift) hasSubscription = true
+                                            if (!purchaseForGift) {
+                                                runCatching {
+                                                    val (subscriptionSession, subscriptionRaw) =
+                                                        MoviesHubApi.authorizedGet("/me/subscription", current)
+                                                    onSessionUpdated(subscriptionSession)
+                                                    val subscription = JSONObject(subscriptionRaw).optJSONObject("subscription")
+                                                    hasSubscription = subscription != null
+                                                    deviceMax = subscription?.optInt("maxDevices", 1) ?: 1
+                                                }.onFailure {
+                                                    // Le paiement est confirmé côté serveur ; le profil sera rafraîchi à sa prochaine ouverture.
+                                                    hasSubscription = true
+                                                }
+                                            }
                                         }
                                         "FAILED", "REFUNDED" -> {
                                             purchaseMessage = "Le paiement n’a pas été validé. Vérifie auprès de ton opérateur avant de recommencer."
