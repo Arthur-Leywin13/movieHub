@@ -1153,7 +1153,7 @@ private fun SplashScreen() {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Image(
                 painter = painterResource(id = R.drawable.moviehub_logo),
-                contentDescription = "Logo Movie X",
+                contentDescription = "Logo MoviesHub",
                 modifier = Modifier.size(132.dp),
                 contentScale = ContentScale.Fit
             )
@@ -1276,6 +1276,26 @@ private fun HomeScreen(
                 IconButton(onClick = onCategories) {
                     Icon(Icons.Default.GridView, "Explorer", tint = UiColors.accent)
                 }
+            }
+        }
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(UiColors.panel)
+                    .clickable(onClick = onSearch)
+                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(Icons.Default.Search, contentDescription = null, tint = UiColors.muted, modifier = Modifier.size(19.dp))
+                MovieHubText(
+                    "Rechercher un film, une série...",
+                    color = UiColors.muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(Icons.Default.ArrowForward, contentDescription = null, tint = UiColors.accent, modifier = Modifier.size(17.dp))
             }
         }
         item {
