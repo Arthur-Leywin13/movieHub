@@ -509,6 +509,33 @@ test('personnaliser : nouvelle saison, nouveaux épisodes, version d’un nouvel
   assert.deepEqual(eps.map((e) => e['versions'].length), [1, 1]);
 });
 
+test('personnaliser : publier des épisodes en saisissant les numéros, puis terminer le parcours', async () => {
+  const content = await created({ type: 'ANIME', title: 'Anime Publication Manuelle', year: 2024, audioLanguages: ['fr'] });
+  await direct.call(ADMIN_ID, 'POST', `/admin/contents/${content['id']}/status`, { status: 'PUBLISHED' });
+  const season = await direct.call(ADMIN_ID, 'POST', `/admin/contents/${content['id']}/seasons`, { number: 1, releaseDate: '2024-05-01' });
+  const seasonId = season['season']['id'] as string;
+  const { admin, tg } = await makeBot(h);
+  after(() => tg.cleanup());
+  await openCard(admin, content['id'], 'anime publication manuelle');
+  await admin.press(`act:episodes:${content['id']}`);
+  await admin.say('1'); // saison choisie par numéro
+  await admin.press('c:add');
+  await admin.say('3'); // épisode choisi par numéro
+  await admin.file('video', 'episode-3.mkv', 1 * MiB, 'video/x-matroska');
+  await admin.press('m:fr');
+  await admin.press('ok');
+  await admin.press('skip');
+  await admin.press('c:done');
+  await admin.press('c:ok');
+  await admin.press('c:publish');
+  await admin.press('c:publish');
+  await admin.settle();
+  assert.match(admin.text(), /1 épisode\(s\) créé\(s\) et publié\(s\)/);
+  const episodes = (await pub(`/seasons/${seasonId}/episodes`)).json['episodes'] as J[];
+  assert.deepEqual(episodes.map((episode) => episode['number']), [3]);
+  assert.equal(episodes[0]!['versions'].length, 1);
+});
+
 test('personnaliser : une série sans saison explique quoi faire ; statistiques du catalogue', async () => {
   const c = await created({ type: 'SERIES', title: 'Serie Sans Saison', year: 2024 });
   const { admin, tg } = await makeBot(h);
