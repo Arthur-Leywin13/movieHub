@@ -184,9 +184,11 @@ test('animé : saison, épisode 1 en français ET japonais, épisode 2, publicat
   await admin.press('ok');
   await admin.press('ok'); // sous-titres annoncés : aucun
   await admin.press('skip'); // bande-annonce
+  assert.equal(admin.hasButton('1'), false, 'le bot ne propose plus de numéro de saison');
   await admin.say('1'); // numéro de saison saisi manuellement
   await admin.say('2024-04-01');
   await admin.press('c:add');
+  assert.equal(admin.hasButton('1'), false, 'le bot ne propose plus de numéro d’épisode');
   await admin.say('1');
   await admin.file('video', 'e1-fr.mkv', 1 * MiB, 'video/x-matroska');
   await admin.press('m:fr');
@@ -464,6 +466,7 @@ test('personnaliser : nouvelle saison, nouveaux épisodes, version d’un nouvel
   after(() => tg.cleanup());
   await openCard(admin, c['id'], 'anime custom');
   await admin.press(`act:season:${c['id']}`);
+  assert.equal(admin.hasButton('1'), false, 'la création de saison demande une saisie manuelle');
   await admin.say('1');
   await admin.say('2024-05-01');
   await admin.press('c:draft'); // conserver la saison en brouillon
@@ -492,6 +495,7 @@ test('personnaliser : nouvelle saison, nouveaux épisodes, version d’un nouvel
   await admin.press('Saison 1');
   assert.equal(admin.hasButton('Épisode 1'), true);
   await admin.press('c:new');
+  assert.equal(admin.hasButton('2'), false, 'le nouvel épisode demande une saisie manuelle');
   await admin.say('2');
   await admin.file('video', 'e2.mkv', 1 * MiB, 'video/x-matroska');
   await admin.press('m:fr');
