@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -42,6 +43,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -3175,13 +3181,44 @@ private fun ProfileScreen(session: AuthSessionData?, onSessionUpdated: (AuthSess
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     MovieHubText("Choisis ton forfait (30 jours)", color = UiColors.muted, fontSize = 12.sp)
-                    listOf("BASIC" to "Basic — 500 Gdes", "INTERMEDIATE" to "Intermédiaire — 850 Gdes", "ULTRA" to "Ultra — 1 000 Gdes").forEach { (code, label) ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { purchasePlan = code },
-                            verticalAlignment = Alignment.CenterVertically
+                    listOf(
+                        Triple("BASIC", "Basic", "500 Gdes"),
+                        Triple("INTERMEDIATE", "Intermédiaire", "850 Gdes"),
+                        Triple("ULTRA", "Ultra", "1 000 Gdes")
+                    ).forEach { (code, name, price) ->
+                        val selected = purchasePlan == code
+                        val features = when (code) {
+                            "BASIC" -> listOf("Sans publicité", "1 appareil")
+                            "INTERMEDIATE" -> listOf("Sans publicité", "Téléchargements simultanés", "1 appareil")
+                            else -> listOf("Sans publicité", "Téléchargements simultanés", "Jusqu’à 2 appareils")
+                        }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                .clickable { purchasePlan = code },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) UiColors.accent.copy(alpha = 0.12f) else UiColors.panel,
+                            border = androidx.compose.foundation.BorderStroke(
+                                if (selected) 1.5.dp else 1.dp,
+                                if (selected) UiColors.accent else UiColors.border
+                            )
                         ) {
-                            RadioButton(selected = purchasePlan == code, onClick = { purchasePlan = code }, colors = RadioButtonDefaults.colors(selectedColor = UiColors.accent))
-                            MovieHubText(label, color = UiColors.text, fontSize = 13.sp)
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        MovieHubText(name, color = UiColors.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                        MovieHubText("30 jours", color = UiColors.muted, fontSize = 10.sp)
+                                    }
+                                    MovieHubText(price, color = UiColors.accent, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                                    RadioButton(selected = selected, onClick = { purchasePlan = code }, colors = RadioButtonDefaults.colors(selectedColor = UiColors.accent))
+                                }
+                                features.forEach { feature ->
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                                        Icon(Icons.Default.Check, null, tint = UiColors.accent, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(7.dp))
+                                        MovieHubText(feature, color = UiColors.muted, fontSize = 11.sp)
+                                    }
+                                }
+                            }
                         }
                     }
                     HorizontalDivider(color = UiColors.border)
@@ -3526,6 +3563,39 @@ private fun EmptyMessage(message: String, showSocialLinks: Boolean = false) {
 }
 
 @Composable
+private fun InstagramBrandMark(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val stroke = 3.2.dp.toPx()
+        drawRoundRect(Color.White, topLeft = Offset(size.width * 0.12f, size.height * 0.12f),
+            size = Size(size.width * 0.76f, size.height * 0.76f),
+            cornerRadius = CornerRadius(size.width * 0.22f), style = Stroke(stroke))
+        drawCircle(Color.White, radius = size.width * 0.19f, center = Offset(size.width * 0.5f, size.height * 0.52f), style = Stroke(stroke))
+        drawCircle(Color.White, radius = size.width * 0.045f, center = Offset(size.width * 0.73f, size.height * 0.29f))
+    }
+}
+
+@Composable
+private fun TikTokBrandMark(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val stroke = 4.dp.toPx()
+        fun glyph(dx: Float, color: Color) {
+            val p = Path().apply {
+                moveTo(size.width * 0.58f + dx, size.height * 0.12f)
+                lineTo(size.width * 0.58f + dx, size.height * 0.66f)
+                cubicTo(size.width * 0.58f + dx, size.height * 0.91f, size.width * 0.20f + dx, size.height * 0.91f, size.width * 0.20f + dx, size.height * 0.67f)
+                cubicTo(size.width * 0.20f + dx, size.height * 0.45f, size.width * 0.43f + dx, size.height * 0.40f, size.width * 0.58f + dx, size.height * 0.49f)
+                moveTo(size.width * 0.58f + dx, size.height * 0.12f)
+                cubicTo(size.width * 0.63f + dx, size.height * 0.28f, size.width * 0.72f + dx, size.height * 0.34f, size.width * 0.86f + dx, size.height * 0.35f)
+            }
+            drawPath(p, color, style = Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        }
+        glyph(-size.width * 0.045f, Color(0xFF25F4EE))
+        glyph(size.width * 0.045f, Color(0xFFFE2C55))
+        glyph(0f, Color.White)
+    }
+}
+
+@Composable
 private fun SocialLinksSection(compact: Boolean = false) {
     val context = LocalContext.current
     Card(
@@ -3554,7 +3624,7 @@ private fun SocialLinksSection(compact: Boolean = false) {
                         color = Color(0xFF7B2C66).copy(alpha = 0.2f)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.CameraAlt, "Instagram", tint = Color(0xFFE879B9), modifier = Modifier.size(28.dp))
+                            InstagramBrandMark(Modifier.size(30.dp))
                         }
                     }
                     MovieHubText("Instagram", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
@@ -3568,7 +3638,7 @@ private fun SocialLinksSection(compact: Boolean = false) {
                         color = Color(0xFF20D5D2).copy(alpha = 0.16f)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.MusicNote, "TikTok", tint = Color(0xFF20D5D2), modifier = Modifier.size(30.dp))
+                            TikTokBrandMark(Modifier.size(30.dp))
                         }
                     }
                     MovieHubText("TikTok", color = UiColors.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
