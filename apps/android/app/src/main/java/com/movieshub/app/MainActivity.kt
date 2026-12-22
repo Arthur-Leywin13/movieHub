@@ -1153,7 +1153,7 @@ private fun SplashScreen() {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Image(
                 painter = painterResource(id = R.drawable.moviehub_logo),
-                contentDescription = "Logo Movie X",
+                contentDescription = "Logo MoviesHub",
                 modifier = Modifier.size(132.dp),
                 contentScale = ContentScale.Fit
             )
@@ -1276,6 +1276,26 @@ private fun HomeScreen(
                 IconButton(onClick = onCategories) {
                     Icon(Icons.Default.GridView, "Explorer", tint = UiColors.accent)
                 }
+            }
+        }
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(UiColors.panel)
+                    .clickable(onClick = onSearch)
+                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(Icons.Default.Search, contentDescription = null, tint = UiColors.muted, modifier = Modifier.size(19.dp))
+                MovieHubText(
+                    "Rechercher un film, une série...",
+                    color = UiColors.muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(Icons.Default.ArrowForward, contentDescription = null, tint = UiColors.accent, modifier = Modifier.size(17.dp))
             }
         }
         item {
@@ -2714,10 +2734,33 @@ private fun DownloadsScreen(
     val seriesGroups = seriesEntries.groupBy { it.seriesTitle.lowercase() }.toSortedMap()
     val seriesWorkIds = seriesEntries.map { it.info.id }.toSet()
     val standaloneWorkInfos = workInfos.filterNot { it.id in seriesWorkIds }
+    val activeDownloadCount = workInfos.count {
+        it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED
+    }
+    val completedDownloadCount = workInfos.count { it.state == WorkInfo.State.SUCCEEDED }
+    val pausedDownloadCount = workInfos.count { it.state == WorkInfo.State.CANCELLED }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         if (selectedSeriesTitle == null) {
             Header("Téléchargements")
             MovieHubText("Ta bibliothèque hors connexion", color = UiColors.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 2.dp, vertical = 6.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                @Composable
+                fun DownloadMetric(value: Int, label: String, tint: Color, modifier: Modifier = Modifier) {
+                    Card(
+                        modifier = modifier,
+                        colors = CardDefaults.cardColors(containerColor = UiColors.panel),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            MovieHubText(value.toString(), color = tint, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                            MovieHubText(label, color = UiColors.muted, fontSize = 10.sp, maxLines = 1)
+                        }
+                    }
+                }
+                DownloadMetric(activeDownloadCount, "En cours", UiColors.accent, Modifier.weight(1f))
+                DownloadMetric(completedDownloadCount, "Terminés", UiColors.text, Modifier.weight(1f))
+                DownloadMetric(pausedDownloadCount, "Arrêtés", UiColors.muted, Modifier.weight(1f))
+            }
         } else {
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -3047,6 +3090,21 @@ private fun ProfileScreen(session: AuthSessionData?, onSessionUpdated: (AuthSess
                 ?: error("Le serveur n’a pas renvoyé l’identifiant du compte.")
         }.onSuccess { uid = it }
             .onFailure { uidError = it.message ?: "Identifiant indisponible." }
+    }
+    LaunchedEffect(session?.user?.id) {
+        val current = session ?: run {
+            hasSubscription = false
+            deviceMax = 1
+            return@LaunchedEffect
+        }
+        runCatching {
+            val (updated, raw) = MoviesHubApi.authorizedGet("/me/subscription", current)
+            onSessionUpdated(updated)
+            JSONObject(raw).optJSONObject("subscription")
+        }.onSuccess { subscription ->
+            hasSubscription = subscription != null
+            deviceMax = subscription?.optInt("maxDevices", 1) ?: 1
+        }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Header("Profil")
