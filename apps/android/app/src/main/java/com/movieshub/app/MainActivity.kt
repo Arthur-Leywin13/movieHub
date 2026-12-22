@@ -2734,10 +2734,33 @@ private fun DownloadsScreen(
     val seriesGroups = seriesEntries.groupBy { it.seriesTitle.lowercase() }.toSortedMap()
     val seriesWorkIds = seriesEntries.map { it.info.id }.toSet()
     val standaloneWorkInfos = workInfos.filterNot { it.id in seriesWorkIds }
+    val activeDownloadCount = workInfos.count {
+        it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED
+    }
+    val completedDownloadCount = workInfos.count { it.state == WorkInfo.State.SUCCEEDED }
+    val pausedDownloadCount = workInfos.count { it.state == WorkInfo.State.CANCELLED }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         if (selectedSeriesTitle == null) {
             Header("Téléchargements")
             MovieHubText("Ta bibliothèque hors connexion", color = UiColors.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 2.dp, vertical = 6.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                @Composable
+                fun DownloadMetric(value: Int, label: String, tint: Color, modifier: Modifier = Modifier) {
+                    Card(
+                        modifier = modifier,
+                        colors = CardDefaults.cardColors(containerColor = UiColors.panel),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            MovieHubText(value.toString(), color = tint, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                            MovieHubText(label, color = UiColors.muted, fontSize = 10.sp, maxLines = 1)
+                        }
+                    }
+                }
+                DownloadMetric(activeDownloadCount, "En cours", UiColors.accent, Modifier.weight(1f))
+                DownloadMetric(completedDownloadCount, "Terminés", UiColors.text, Modifier.weight(1f))
+                DownloadMetric(pausedDownloadCount, "En pause", UiColors.muted, Modifier.weight(1f))
+            }
         } else {
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 8.dp),
