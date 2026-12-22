@@ -2824,6 +2824,13 @@ private fun DownloadsScreen(
                     val title = info.outputData.getString("title") ?: info.progress.getString("title") ?: info.tagValue("title:") ?: "Téléchargement Movie X"
                     val label = info.outputData.getString("versionLabel") ?: info.progress.getString("versionLabel") ?: info.tagValue("versionLabel:") ?: "Vidéo"
                     val percent = info.progress.getInt("progressPercent", if (info.state == WorkInfo.State.SUCCEEDED) 100 else 0)
+                    val downloadedBytes = info.progress.getLong("downloadedBytes", 0L)
+                    val totalBytes = info.progress.getLong("totalBytes", 0L)
+                    val transferSize = if (totalBytes > 0L) {
+                        "${formatDownloadBytes(downloadedBytes)} / ${formatDownloadBytes(totalBytes)}"
+                    } else {
+                        "${formatDownloadBytes(downloadedBytes)} téléchargés"
+                    }
                     val posterUrl = info.progress.getString("posterUrl") ?: info.tagValue("posterUrl:")
                     Card(colors = CardDefaults.cardColors(containerColor = UiColors.panel), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -2846,6 +2853,7 @@ private fun DownloadsScreen(
                                     if (info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED || info.state == WorkInfo.State.BLOCKED) {
                                         MovieHubText(if (info.state == WorkInfo.State.RUNNING) "Téléchargement en cours" else "En attente du réseau", color = UiColors.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                         MovieHubText("$percent %", color = UiColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                        MovieHubText(transferSize, color = UiColors.muted, fontSize = 11.sp)
                                     } else if (info.state == WorkInfo.State.CANCELLED) {
                                         MovieHubText("En pause • $percent % conservés", color = UiColors.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                     }
