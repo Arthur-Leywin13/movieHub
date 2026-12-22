@@ -4,7 +4,7 @@ import type { Data } from '../session.ts';
 import { CANCEL, choiceStep, fileStep, numberStep, textStep } from '../steps.ts';
 import { STATUS_LABEL, fmtChange } from '../texts.ts';
 import type { Flow, StepDef } from '../wizard.ts';
-import { episodeSteps, langOptions, nextNumber, seasonSteps, versionSteps } from './shared.ts';
+import { episodeSteps, langOptions, seasonSteps, versionSteps } from './shared.ts';
 
 const flow = (id: string, start: string[], steps: StepDef[], init: (a: Data) => Data = (a) => ({ ...a })): Flow => ({
   id, init, start, steps: Object.fromEntries(steps.map((s) => [s.id, s])),
@@ -117,7 +117,7 @@ export function customizeFlows(): Flow[] {
         apply: (d, v) => (d['episodeId'] = v),
       }),
       numberStep({
-        id: 'epNew', prompt: "Numéro du nouvel épisode ?", min: 1, max: 9999, suggest: nextNumber, when: (d) => d['episodeId'] === 'new',
+        id: 'epNew', prompt: "Numéro du nouvel épisode ?", min: 1, max: 9999, when: (d) => d['episodeId'] === 'new',
         apply: (d, v) => (d['newEpisodeNumber'] = v),
       }),
       ...versionSteps({ optionalFile: false }), publishChoice(),
