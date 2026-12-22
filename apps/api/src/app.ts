@@ -190,7 +190,7 @@ export function buildApp(deps: AppDeps): Router {
   });
   if (userData) registerUserRoutes(router, { users: userData, actors: deps.actors, ...(deps.subscriptions ? { subscriptions: deps.subscriptions } : {}) });
   if (deps.subscriptions) registerSubscriptionRoutes(router, { service: deps.subscriptions, actors: deps.actors });
-  if (deps.subscriptionPayments) registerSubscriptionPaymentRoutes(router, { service: deps.subscriptionPayments, actors: deps.actors });
+  registerSubscriptionPaymentRoutes(router, { ...(deps.subscriptionPayments ? { service: deps.subscriptionPayments } : {}), actors: deps.actors });
   if (deps.scheduledPublications) registerScheduledPublicationRoutes(router, { service: deps.scheduledPublications, actors: deps.actors });
   if (deps.notifications) registerNotificationRoutes(router, { service: deps.notifications, actors: deps.actors });
   if (deps.contentWithdrawals) registerContentWithdrawalRoutes(router, { service: deps.contentWithdrawals, actors: deps.actors });
