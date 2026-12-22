@@ -3491,7 +3491,7 @@ private fun ProfileScreen(session: AuthSessionData?, onSessionUpdated: (AuthSess
                     }
                 }
             }
-   
+        }
     }
     if (profileInfoDialog != null) {
         val isSupport = profileInfoDialog == "Aide & support"
