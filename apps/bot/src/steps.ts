@@ -38,9 +38,9 @@ export function textStep(o: Base & { prompt: Text; optional?: boolean; min?: num
   };
 }
 
-export function numberStep(o: Base & { prompt: Text; min: number; max: number; suggest?: (d: Data) => number | null; validate?: (n: number, d: Data) => string | null; apply: (d: Data, v: number) => void }): StepDef {
+export function numberStep(o: Base & { prompt: Text; min: number; max: number; suggest?: (d: Data) => number | null; validate?: (n: number, d: Data) => string | null; prepare?: StepDef['prepare']; apply: (d: Data, v: number) => void }): StepDef {
   return {
-    id: o.id, ...(o.when ? { when: o.when } : {}), ...(o.next ? { next: o.next } : {}), apply: o.apply,
+    id: o.id, ...(o.when ? { when: o.when } : {}), ...(o.next ? { next: o.next } : {}), ...(o.prepare ? { prepare: o.prepare } : {}), apply: o.apply,
     ask: ({ data }) => {
       const s = o.suggest?.(data) ?? null;
       return { text: txt(o.prompt, data), keyboard: [...(s !== null ? [[{ text: `${s}`, data: `n:${s}` }]] : []), [CANCEL]] };
