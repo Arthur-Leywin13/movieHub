@@ -2759,7 +2759,7 @@ private fun DownloadsScreen(
                 }
                 DownloadMetric(activeDownloadCount, "En cours", UiColors.accent, Modifier.weight(1f))
                 DownloadMetric(completedDownloadCount, "Terminés", UiColors.text, Modifier.weight(1f))
-                DownloadMetric(pausedDownloadCount, "En pause", UiColors.muted, Modifier.weight(1f))
+                DownloadMetric(pausedDownloadCount, "Arrêtés", UiColors.muted, Modifier.weight(1f))
             }
         } else {
             Row(
@@ -3090,6 +3090,21 @@ private fun ProfileScreen(session: AuthSessionData?, onSessionUpdated: (AuthSess
                 ?: error("Le serveur n’a pas renvoyé l’identifiant du compte.")
         }.onSuccess { uid = it }
             .onFailure { uidError = it.message ?: "Identifiant indisponible." }
+    }
+    LaunchedEffect(session?.user?.id) {
+        val current = session ?: run {
+            hasSubscription = false
+            deviceMax = 1
+            return@LaunchedEffect
+        }
+        runCatching {
+            val (updated, raw) = MoviesHubApi.authorizedGet("/me/subscription", current)
+            onSessionUpdated(updated)
+            JSONObject(raw).optJSONObject("subscription")
+        }.onSuccess { subscription ->
+            hasSubscription = subscription != null
+            deviceMax = subscription?.optInt("maxDevices", 1) ?: 1
+        }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Header("Profil")
