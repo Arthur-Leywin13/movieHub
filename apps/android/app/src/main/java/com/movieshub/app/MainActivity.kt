@@ -3131,128 +3131,186 @@ private fun ProfileScreen(session: AuthSessionData?, onSessionUpdated: (AuthSess
             deviceMax = subscription?.optInt("maxDevices", 1) ?: 1
         }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Header("Profil")
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        Modifier.fillMaxSize().background(Color(0xFF090A0E))
+            .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                MovieHubText("MOVIESHUB", color = Color(0xFFD2B477), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                MovieHubText("Mon profil", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+            }
+            IconButton(onClick = onSettings) {
+                Icon(Icons.Default.Settings, contentDescription = "Paramètres", tint = Color(0xFFD2B477))
+            }
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            color = Color(0xFF171920),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF34343D))
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 val photoUrl = FirebaseAuth.getInstance().currentUser?.photoUrl?.toString()
-                if (!photoUrl.isNullOrBlank()) AsyncImage(model = photoUrl, contentDescription = "Photo de profil", contentScale = ContentScale.Crop, modifier = Modifier.size(88.dp).clip(RoundedCornerShape(50)))
-                else Icon(Icons.Default.AccountCircle, null, tint = UiColors.accent, modifier = Modifier.size(88.dp))
-                MovieHubText(session?.user?.displayName ?: "Bienvenue sur Movie X", color = UiColors.text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                MovieHubText(session?.user?.email ?: "Connecte-toi pour synchroniser tes favoris et ton historique.", color = UiColors.muted, fontSize = 12.sp)
+                if (!photoUrl.isNullOrBlank()) {
+                    AsyncImage(model = photoUrl, contentDescription = "Photo de profil", contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(86.dp).clip(RoundedCornerShape(50)))
+                } else {
+                    Box(Modifier.size(86.dp).clip(RoundedCornerShape(50)).background(Color(0xFF29251D)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.AccountCircle, null, tint = Color(0xFFD2B477), modifier = Modifier.size(66.dp))
+                    }
+                }
+                MovieHubText(session?.user?.displayName ?: "Bienvenue sur MoviesHub", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                MovieHubText(session?.user?.email ?: "Connecte-toi pour retrouver tes contenus.", color = Color(0xFFAAAAB3), fontSize = 12.sp)
                 if (session == null) {
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = onLogin, colors = ButtonDefaults.buttonColors(containerColor = UiColors.accent, contentColor = UiColors.background)) {
-                        MovieHubText("Se connecter / Créer un compte")
+                    Button(onClick = onLogin, modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD2B477), contentColor = Color(0xFF17140E)),
+                        shape = RoundedCornerShape(12.dp)) {
+                        MovieHubText("Se connecter / Créer un compte", color = Color(0xFF17140E), fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    Surface(shape = RoundedCornerShape(30.dp), color = if (hasSubscription) Color(0xFF3A3324) else Color(0xFF25262D)) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(if (hasSubscription) Icons.Default.Verified else Icons.Default.PersonOutline, null,
+                                tint = if (hasSubscription) Color(0xFFE0C58B) else Color(0xFFAAAAB3), modifier = Modifier.size(15.dp))
+                            MovieHubText(if (hasSubscription) "MEMBRE PREMIUM" else "COMPTE STANDARD",
+                                color = if (hasSubscription) Color(0xFFE0C58B) else Color(0xFFCACAD0), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                        }
                     }
                 }
             }
         }
-        Spacer(Modifier.height(24.dp))
         if (session != null) {
-            Card(colors = CardDefaults.cardColors(containerColor = UiColors.panel), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    MovieHubText("Identifiant MoviesHub", color = UiColors.text, fontWeight = FontWeight.SemiBold)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = Color(0xFF15161C),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF30313A))
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            MovieHubText(uid ?: if (uidError == null) "Chargement…" else "Identifiant indisponible", color = if (uidError == null) UiColors.accent else MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
-                            if (uidError != null) TextButton(onClick = { uidReload++ }, contentPadding = PaddingValues(0.dp)) {
-                                MovieHubText("Réessayer", color = UiColors.accent, fontSize = 12.sp)
-                            }
+                        Icon(Icons.Default.Fingerprint, null, tint = Color(0xFFD2B477))
+                        Spacer(Modifier.width(9.dp))
+                        MovieHubText("IDENTIFIANT MOVIESHUB", color = Color(0xFFD2B477), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { uid?.let { clipboard.setText(AnnotatedString(it)) } }, enabled = uid != null, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = "Copier l'UID", tint = if (uid != null) Color(0xFFD2B477) else Color(0xFF666872), modifier = Modifier.size(17.dp))
                         }
-                        IconButton(onClick = { uid?.let { clipboard.setText(AnnotatedString(it)) } }, enabled = uid != null) { Icon(Icons.Default.ContentCopy, contentDescription = "Copier l'UID", tint = UiColors.accent) }
                     }
-                    MovieHubText("Partage cet identifiant pour recevoir un cadeau d'abonnement.", color = UiColors.muted, fontSize = 12.sp)
-                }
-            }
-        }
-        if (session != null) {
-            Card(colors = CardDefaults.cardColors(containerColor = UiColors.panel), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MovieHubText("MoviesHub Premium", color = UiColors.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    MovieHubText("Choisis un forfait mensuel ou offre-le avec l’UID du bénéficiaire.", color = UiColors.muted, fontSize = 12.sp)
-                    Button(onClick = {
-                        if (purchaseMessage?.contains("activé", true) == true) {
-                            purchaseReference = null
-                            purchaseUrl = null
-                            purchaseMessage = null
-                        } else if (purchaseReference == null) {
-                            purchaseMessage = null
-                        }
-                        purchaseDialog = true
-                    }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = UiColors.accent, contentColor = UiColors.background)) {
-                        MovieHubText(if (hasSubscription) "Renouveler / offrir Premium" else "Voir les forfaits Premium")
+                    MovieHubText(uid ?: if (uidError == null) "Chargement…" else "Identifiant indisponible",
+                        color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    if (uidError != null) TextButton(onClick = { uidReload++ }, contentPadding = PaddingValues(0.dp)) {
+                        MovieHubText("Réessayer", color = Color(0xFFE0C58B), fontSize = 11.sp)
                     }
+                    MovieHubText("Utilise cet UID pour recevoir un cadeau Premium.", color = Color(0xFFAAAAB3), fontSize = 11.sp)
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth().clickable {
-                deviceDialog = true
-                deviceBusy = true
-                deviceMessage = null
-                scope.launch {
-                    runCatching { MoviesHubApi.authorizedGet("/me/subscription", session) }
-                        .onSuccess { (updated, raw) ->
-                            onSessionUpdated(updated)
-                            val root = JSONObject(raw)
-                            val subscription = root.optJSONObject("subscription")
-                            hasSubscription = subscription != null
-                            deviceMax = subscription?.optInt("maxDevices", 1) ?: 1
-                            val array = root.optJSONArray("devices")
-                            val options = mutableListOf<ProfileDeviceOption>()
-                            val selected = mutableSetOf<String>()
-                            if (array != null) for (i in 0 until array.length()) {
-                                val item = array.optJSONObject(i) ?: continue
-                                val id = item.optString("id")
-                                options += ProfileDeviceOption(id, item.optString("deviceName").takeIf { it.isNotBlank() && it != "null" } ?: "Appareil", item.optString("platform"), item.optBoolean("current"))
-                                if (item.optBoolean("selected")) selected += id
+            Surface(
+                modifier = Modifier.fillMaxWidth().clickable {
+                    if (purchaseMessage?.contains("activé", true) == true) {
+                        purchaseReference = null
+                        purchaseUrl = null
+                        purchaseMessage = null
+                    } else if (purchaseReference == null) purchaseMessage = null
+                    purchaseDialog = true
+                },
+                shape = RoundedCornerShape(18.dp),
+                color = Color(0xFF211E18),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF75613B))
+            ) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFF39301F)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.WorkspacePremium, null, tint = Color(0xFFE0C58B), modifier = Modifier.size(25.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        MovieHubText("MOVIESHUB PREMIUM", color = Color(0xFFE0C58B), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        MovieHubText(if (hasSubscription) "Gérer ou offrir un abonnement" else "Découvre les forfaits et avantages", color = Color(0xFFC4C0B8), fontSize = 11.sp)
+                    }
+                    Icon(Icons.Default.ChevronRight, null, tint = Color(0xFFE0C58B))
+                }
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable {
+                    deviceDialog = true
+                    deviceBusy = true
+                    deviceMessage = null
+                    scope.launch {
+                        runCatching { MoviesHubApi.authorizedGet("/me/subscription", session) }
+                            .onSuccess { (updated, raw) ->
+                                onSessionUpdated(updated)
+                                val root = JSONObject(raw)
+                                val subscription = root.optJSONObject("subscription")
+                                hasSubscription = subscription != null
+                                deviceMax = subscription?.optInt("maxDevices", 1) ?: 1
+                                val array = root.optJSONArray("devices")
+                                val options = mutableListOf<ProfileDeviceOption>()
+                                val selected = mutableSetOf<String>()
+                                if (array != null) for (i in 0 until array.length()) {
+                                    val item = array.optJSONObject(i) ?: continue
+                                    val id = item.optString("id")
+                                    options += ProfileDeviceOption(id, item.optString("deviceName").takeIf { it.isNotBlank() && it != "null" } ?: "Appareil", item.optString("platform"), item.optBoolean("current"))
+                                    if (item.optBoolean("selected")) selected += id
+                                }
+                                deviceOptions = options
+                                deviceSelectedIds = selected
                             }
-                            deviceOptions = options
-                            deviceSelectedIds = selected
-                        }
-                        .onFailure { deviceMessage = "Impossible de charger les appareils." }
-                    deviceBusy = false
+                            .onFailure { deviceMessage = "Impossible de charger les appareils." }
+                        deviceBusy = false
+                    }
+                },
+                shape = RoundedCornerShape(16.dp), color = Color(0xFF15161C),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF30313A))
+            ) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Devices, null, tint = Color(0xFFD2B477))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        MovieHubText("Gestion des appareils", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        MovieHubText(if (hasSubscription) "Appareils sélectionnés : limite de $deviceMax" else "Consulter les appareils associés au compte", color = Color(0xFFAAAAB3), fontSize = 10.sp)
+                    }
+                    Icon(Icons.Default.ChevronRight, null, tint = Color(0xFFAAAAB3))
                 }
-            }.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Devices, null, tint = UiColors.accent)
-                Spacer(Modifier.width(12.dp))
-                MovieHubText("Gestion des appareils", color = UiColors.text, modifier = Modifier.weight(1f))
-                Icon(Icons.Default.ChevronRight, null, tint = UiColors.accent)
-            }
-            HorizontalDivider(color = UiColors.border)
-        }
-        if (session != null) {
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = UiColors.accent)) {
-                Icon(Icons.Default.Logout, null); Spacer(Modifier.width(8.dp)); MovieHubText("Se déconnecter")
             }
         }
-        Spacer(Modifier.height(12.dp))
-        listOf("Mes favoris" to onFavorites, "Historique de visionnage" to onHistory).forEach { (label, action) ->
-            Row(Modifier.fillMaxWidth().clickable(onClick = action).padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                MovieHubText(label, color = UiColors.text, modifier = Modifier.weight(1f))
-                Icon(Icons.Default.ChevronRight, null, tint = UiColors.accent)
+        MovieHubText("MA BIBLIOTHÈQUE", color = Color(0xFFD2B477), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+        listOf(
+            Triple("Mes favoris", Icons.Default.FavoriteBorder, onFavorites),
+            Triple("Historique de visionnage", Icons.Default.History, onHistory),
+            Triple("Paramètres", Icons.Default.Settings, onSettings)
+        ).forEach { (label, icon, action) ->
+            Surface(modifier = Modifier.fillMaxWidth().clickable(onClick = action), shape = RoundedCornerShape(14.dp), color = Color(0xFF15161C)) {
+                Row(Modifier.padding(horizontal = 15.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(icon, null, tint = Color(0xFFD2B477), modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    MovieHubText(label, color = Color.White, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                    Icon(Icons.Default.ChevronRight, null, tint = Color(0xFF85858E))
+                }
             }
-            HorizontalDivider(color = UiColors.border)
         }
-        Row(Modifier.fillMaxWidth().clickable(onClick = onSettings).padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Settings, null, tint = UiColors.accent); Spacer(Modifier.width(12.dp))
-            MovieHubText("Paramètres", color = UiColors.text, modifier = Modifier.weight(1f))
-            Icon(Icons.Default.ChevronRight, null, tint = UiColors.accent)
-        }
-        HorizontalDivider(color = UiColors.border)
-        Spacer(Modifier.height(12.dp))
-        SocialLinksSection()
-        Spacer(Modifier.height(12.dp))
+        MovieHubText("INFORMATIONS", color = Color(0xFFD2B477), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
         listOf("Aide & support", "À propos").forEach { label ->
-            Row(Modifier.fillMaxWidth().clickable { profileInfoDialog = label }.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (label == "Aide & support") Icons.Default.HelpOutline else Icons.Default.Info, null, tint = UiColors.accent)
+            Row(Modifier.fillMaxWidth().clickable { profileInfoDialog = label }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (label == "Aide & support") Icons.Default.HelpOutline else Icons.Default.Info, null, tint = Color(0xFFD2B477))
                 Spacer(Modifier.width(12.dp))
-                MovieHubText(label, color = UiColors.text, modifier = Modifier.weight(1f))
-                Icon(Icons.Default.ChevronRight, null, tint = UiColors.accent)
+                MovieHubText(label, color = Color.White, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                Icon(Icons.Default.ChevronRight, null, tint = Color(0xFF85858E))
             }
-            HorizontalDivider(color = UiColors.border)
+            HorizontalDivider(color = Color(0xFF30313A))
         }
+        SocialLinksSection()
+        if (session != null) {
+            OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD2B477)),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF625338)),
+                shape = RoundedCornerShape(12.dp)) {
+                Icon(Icons.Default.Logout, null)
+                Spacer(Modifier.width(8.dp))
+                MovieHubText("Se déconnecter", color = Color(0xFFD2B477))
+            }
+        }
+        Spacer(Modifier.height(20.dp))
     }
     if (purchaseDialog) {
         Dialog(
