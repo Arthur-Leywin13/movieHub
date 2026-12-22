@@ -235,6 +235,7 @@ class PrivateDownloadWorker(
                         val buffer = ByteArray(256 * 1024)
                         var downloaded = startingBytes
                         var lastPercent = -1
+                        var lastProgressBytes = startingBytes
                         while (true) {
                             if (isStopped) throw CancellationException("Téléchargement mis en pause")
                             val count = input.read(buffer)
@@ -242,7 +243,7 @@ class PrivateDownloadWorker(
                             outputStream.write(buffer, 0, count)
                             downloaded += count
                             val percent = if (totalBytes > 0) ((downloaded * 100) / totalBytes).toInt().coerceIn(0, 100) else 0
-                            if (percent != lastPercent) {
+                            if (percent != lastPercent || downloaded - lastProgressBytes >= 1024L * 1024L) {
                                 setProgress(Data.Builder()
                                     .putString("title", title)
                                     .putString("versionLabel", label)
@@ -254,6 +255,7 @@ class PrivateDownloadWorker(
                                     .build())
                                 if (percent % 5 == 0) setForeground(notification(percent))
                                 lastPercent = percent
+                                lastProgressBytes = downloaded
                             }
                         }
                     }
