@@ -184,10 +184,10 @@ test('animé : saison, épisode 1 en français ET japonais, épisode 2, publicat
   await admin.press('ok');
   await admin.press('ok'); // sous-titres annoncés : aucun
   await admin.press('skip'); // bande-annonce
-  await admin.press('n:1'); // saison 1 (suggestion)
+  await admin.say('1'); // numéro de saison saisi manuellement
   await admin.say('2024-04-01');
   await admin.press('c:add');
-  await admin.press('n:1');
+  await admin.say('1');
   await admin.file('video', 'e1-fr.mkv', 1 * MiB, 'video/x-matroska');
   await admin.press('m:fr');
   await admin.press('ok');
@@ -198,7 +198,7 @@ test('animé : saison, épisode 1 en français ET japonais, épisode 2, publicat
   await admin.press('ok');
   await admin.press('skip');
   await admin.press('c:add');
-  await admin.press('n:2'); // suggestion automatique : épisode suivant
+  await admin.say('2'); // numéro d'épisode saisi manuellement
   await admin.file('video', 'e2-fr.mkv', 1 * MiB, 'video/x-matroska');
   await admin.press('m:fr');
   await admin.press('ok');
@@ -464,7 +464,7 @@ test('personnaliser : nouvelle saison, nouveaux épisodes, version d’un nouvel
   after(() => tg.cleanup());
   await openCard(admin, c['id'], 'anime custom');
   await admin.press(`act:season:${c['id']}`);
-  await admin.press('n:1');
+  await admin.say('1');
   await admin.say('2024-05-01');
   await admin.press('c:draft'); // conserver la saison en brouillon
   await admin.settle();
@@ -474,7 +474,7 @@ test('personnaliser : nouvelle saison, nouveaux épisodes, version d’un nouvel
   await admin.press(`act:episodes:${c['id']}`);
   await admin.press('Saison 1');
   await admin.press('c:add');
-  await admin.press('n:1');
+  await admin.say('1');
   await admin.file('video', 'e1.mkv', 1 * MiB, 'video/x-matroska');
   await admin.press('m:fr');
   await admin.press('ok');
@@ -492,7 +492,7 @@ test('personnaliser : nouvelle saison, nouveaux épisodes, version d’un nouvel
   await admin.press('Saison 1');
   assert.equal(admin.hasButton('Épisode 1'), true);
   await admin.press('c:new');
-  await admin.press('n:2');
+  await admin.say('2');
   await admin.file('video', 'e2.mkv', 1 * MiB, 'video/x-matroska');
   await admin.press('m:fr');
   await admin.press('ok');
