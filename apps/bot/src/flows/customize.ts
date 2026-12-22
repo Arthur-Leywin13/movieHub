@@ -49,14 +49,27 @@ const publishChoice = (): StepDef =>
   });
 
 const pickSeason = (): StepDef =>
-  choiceStep({
-    id: 'pickSeason', prompt: 'Quelle saison ?',
-    options: async (ctx) => {
-      const seasons = ((await adminDetail(ctx))['seasons'] as J[]).map((s) => ({ label: `Saison ${s['season']['number']}`, value: s['season']['id'] as string }));
+  numberStep({
+    id: 'pickSeason',
+    prompt: 'Entre le numéro de la saison à utiliser.',
+    min: 0,
+    max: 200,
+    prepare: async (ctx) => {
+      const seasons = (await adminDetail(ctx))['seasons'] as J[];
       if (!seasons.length) throw new UserError('Ce contenu n’a pas encore de saison : ajoutez-en une d’abord.');
-      return seasons;
+      ctx.data['availableSeasons'] = seasons.map((s) => ({
+        id: s['season']['id'] as string,
+        number: s['season']['number'] as number,
+      }));
     },
-    apply: (d, v) => (d['seasonId'] = v),
+    validate: (n, d) => ((d['availableSeasons'] as { number: number }[]).some((s) => s.number === n)
+      ? null
+      : `La saison ${n} n’existe pas dans ce contenu.`),
+    apply: (d, n) => {
+      const season = (d['availableSeasons'] as { id: string; number: number }[]).find((s) => s.number === n)!;
+      d['seasonId'] = season.id;
+      d['seasonNumber'] = n;
+    },
   });
 
 export function customizeFlows(): Flow[] {
@@ -104,21 +117,25 @@ export function customizeFlows(): Flow[] {
       ...versionSteps({ optionalFile: false }), publishChoice(),
     ]),
 
-    flow('edit:epversion', ['pickSeason', 'pickEpisode', 'epNew', 'vFile', 'vAudio', 'vSubs', 'vPublish'], [
+    flow('edit:epversion', ['pickSeason', 'pickEpisode', 'vFile', 'vAudio', 'vSubs', 'vPublish'], [
       pickSeason(),
-      choiceStep({
-        id: 'pickEpisode', prompt: 'Quel épisode ?', columns: 2,
-        options: async (ctx) => {
-          const season = ((await adminDetail(ctx))['seasons'] as J[]).find((s) => s['season']['id'] === ctx.data['seasonId']);
-          const eps = ((season?.['episodes'] ?? []) as J[]).map((e) => ({ label: `Épisode ${e['episode']['number']}`, value: e['episode']['id'] as string }));
-          ctx.data['episodes'] = ((season?.['episodes'] ?? []) as J[]).map((e) => ({ number: e['episode']['number'] }));
-          return [...eps, { label: '➕ Nouvel épisode', value: 'new' }];
-        },
-        apply: (d, v) => (d['episodeId'] = v),
-      }),
       numberStep({
-        id: 'epNew', prompt: "Numéro du nouvel épisode ?", min: 1, max: 9999, when: (d) => d['episodeId'] === 'new',
-        apply: (d, v) => (d['newEpisodeNumber'] = v),
+        id: 'pickEpisode',
+        prompt: 'Entre le numéro de l’épisode à modifier ou à créer.',
+        min: 1,
+        max: 9999,
+        prepare: async (ctx) => {
+          const season = ((await adminDetail(ctx))['seasons'] as J[]).find((s) => s['season']['id'] === ctx.data['seasonId']);
+          ctx.data['availableEpisodes'] = ((season?.['episodes'] ?? []) as J[]).map((e) => ({
+            id: e['episode']['id'] as string,
+            number: e['episode']['number'] as number,
+          }));
+        },
+        apply: (d, n) => {
+          const existing = (d['availableEpisodes'] as { id: string; number: number }[]).find((e) => e.number === n);
+          d['episodeId'] = existing?.id ?? 'new';
+          d['newEpisodeNumber'] = n;
+        },
       }),
       ...versionSteps({ optionalFile: false }), publishChoice(),
     ]),
