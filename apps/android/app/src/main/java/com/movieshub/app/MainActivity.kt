@@ -256,6 +256,8 @@ private object SecureSessionStore {
     fun clear(context: Context) { preferences(context).edit().clear().apply() }
 }
 
+private data class HomeRow(val title: String, val items: List<MediaItem>)
+
 internal data class Genre(val slug: String, val name: String)
 
 internal data class VideoVersion(
@@ -676,6 +678,7 @@ private fun MoviesHubApp(
     var searchText by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf("Tous") }
     var genres by remember { mutableStateOf<List<Genre>>(emptyList()) }
+    var genreRows by remember { mutableStateOf<List<HomeRow>>(emptyList()) }
     var media by remember {
         mutableStateOf(
             runCatching {
@@ -741,7 +744,14 @@ private fun MoviesHubApp(
                     if (media.isEmpty()) error = "Connexion à l’API indisponible"
                 }
             genresRequest.await()
-                .onSuccess { genres = it }
+                .onSuccess { loaded ->
+                genres = loaded
+                genreRows = kotlinx.coroutines.coroutineScope {
+                    loaded.take(12).map { genre ->
+                        async { runCatching { HomeRow(genre.name, MoviesHubApi.contents(genre = genre.slug)) }.getOrNull() }
+                    }.mapNotNull { it.await() }.filter { it.items.isNotEmpty() }
+                }
+            }
         }
         loading = false
     }
@@ -784,7 +794,7 @@ private fun MoviesHubApp(
                 ) {
                     when (screen) {
                         Screen.HOME -> HomeScreen(
-                            media, loading, error, adsAllowed,
+                            media, loading, error, adsAllowed, genreRows,
                             onFilterChange = { filter ->
                                 val type = when (filter) {
                                     "Films" -> "MOVIE"
@@ -1244,7 +1254,7 @@ private fun StartIoBannerAd(modifier: Modifier = Modifier) {
 
 @Composable
 private fun HomeScreen(
-    media: List<MediaItem>, loading: Boolean, error: String?, showAds: Boolean,
+    media: List<MediaItem>, loading: Boolean, error: String?, showAds: Boolean, genreRows: List<HomeRow>,
     onFilterChange: (String) -> Unit,
     onCategories: () -> Unit, onSearch: () -> Unit, onSelect: (MediaItem) -> Unit
 ) {
@@ -1475,6 +1485,25 @@ private fun HomeScreen(
             }
         } else if (!loading && error == null) {
             item { EmptyMessage("Le catalogue apparaîtra ici dès que des contenus seront publiés.") }
+        }
+        genreRows.forEach { genre ->
+            item { SectionTitle(genre.title, "Par genre") }
+            item {
+                androidx.compose.foundation.lazy.LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(genre.items, key = { it.id }) { entry ->
+                        Column(Modifier.width(140.dp).clickable { onSelect(entry) }) {
+                            Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(14.dp)).background(UiColors.panel)) {
+                                if (!entry.poster.isNullOrBlank()) AsyncImage(entry.poster, entry.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(Icons.Default.Movie, null, tint = UiColors.accent) }
+                            }
+                            MovieHubText(entry.title, color = UiColors.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
         }
         if (remaining.isNotEmpty()) {
             item { SectionTitle("À explorer", "Catalogue") }
