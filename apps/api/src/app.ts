@@ -186,6 +186,7 @@ export function buildApp(deps: AppDeps): Router {
   const userData = deps.userData;
   registerCatalogRoutes(router, {
     admin: deps.catalogAdmin, read: deps.catalogRead, actors: deps.actors,
+    ...(deps.notifications ? { notifications: deps.notifications } : {}),
     ...(userData ? { onView: (id: string) => void userData.recordView(id) } : {}),
   });
   if (userData) registerUserRoutes(router, { users: userData, actors: deps.actors, ...(deps.subscriptions ? { subscriptions: deps.subscriptions } : {}) });
