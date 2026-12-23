@@ -2732,10 +2732,20 @@ private fun DownloadsScreen(
     var showCloudTransfer by remember { mutableStateOf(false) }
     var expandedSeries by remember { mutableStateOf(setOf<String>()) }
     var selectedSeriesTitle by remember { mutableStateOf<String?>(null) }
+    var downloadFilter by remember { mutableStateOf("Tout") }
     val seriesEntries = workInfos.mapNotNull { it.seriesDownloadEntry() }
-    val seriesGroups = seriesEntries.groupBy { it.seriesTitle.lowercase() }.toSortedMap()
     val seriesWorkIds = seriesEntries.map { it.info.id }.toSet()
     val standaloneWorkInfos = workInfos.filterNot { it.id in seriesWorkIds }
+    fun matchesDownloadFilter(state: WorkInfo.State): Boolean = when (downloadFilter) {
+        "En cours" -> state == WorkInfo.State.RUNNING || state == WorkInfo.State.ENQUEUED || state == WorkInfo.State.BLOCKED
+        "Terminés" -> state == WorkInfo.State.SUCCEEDED
+        "En pause" -> state == WorkInfo.State.CANCELLED || state == WorkInfo.State.FAILED
+        else -> true
+    }
+    val visibleSeriesEntries = seriesEntries.filter { matchesDownloadFilter(it.info.state) }
+    val seriesGroups = visibleSeriesEntries.groupBy { it.seriesTitle.lowercase() }.toSortedMap()
+    val visibleStandaloneWorkInfos = standaloneWorkInfos.filter { matchesDownloadFilter(it.state) }
+    val visibleImportedVideos = if (downloadFilter == "Tout" || downloadFilter == "Terminés") importedVideos else emptyList()
     val activeDownloadCount = workInfos.count {
         it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED
     }
@@ -2762,6 +2772,24 @@ private fun DownloadsScreen(
                 DownloadMetric(activeDownloadCount, "En cours", UiColors.accent, Modifier.weight(1f))
                 DownloadMetric(completedDownloadCount, "Terminés", UiColors.text, Modifier.weight(1f))
                 DownloadMetric(pausedDownloadCount, "Arrêtés", UiColors.muted, Modifier.weight(1f))
+            }
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("Tout", "En cours", "Terminés", "En pause").forEach { filter ->
+                    FilterChip(
+                        selected = downloadFilter == filter,
+                        onClick = { downloadFilter = filter },
+                        label = { MovieHubText(filter, fontSize = 12.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = UiColors.accent,
+                            selectedLabelColor = UiColors.background,
+                            labelColor = UiColors.muted
+                        ),
+                        border = null
+                    )
+                }
             }
         } else {
             Row(
@@ -2796,7 +2824,8 @@ private fun DownloadsScreen(
                 }
             }
         }
-        if (workInfos.isEmpty() && importedVideos.isEmpty()) {
+        if ((workInfos.isEmpty() && importedVideos.isEmpty()) ||
+            (selectedSeriesTitle == null && visibleSeriesEntries.isEmpty() && visibleStandaloneWorkInfos.isEmpty() && visibleImportedVideos.isEmpty())) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Default.DownloadForOffline, null, tint = UiColors.accent, modifier = Modifier.size(62.dp))
@@ -2848,7 +2877,7 @@ private fun DownloadsScreen(
                         }
                     }
                 }
-                items(importedVideos, key = { "shared-${it.file.absolutePath}" }) { video ->
+                items(visibleImportedVideos, key = { "shared-${it.file.absolutePath}" }) { video ->
                     Card(colors = CardDefaults.cardColors(containerColor = UiColors.panel), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             MovieHubText(video.title, color = UiColors.text, fontWeight = FontWeight.Bold)
@@ -2871,7 +2900,7 @@ private fun DownloadsScreen(
                         }
                     }
                 }
-                items(standaloneWorkInfos, key = { it.id }) { info ->
+                items(visibleStandaloneWorkInfos, key = { it.id }) { info ->
                     val title = info.outputData.getString("title") ?: info.progress.getString("title") ?: info.tagValue("title:") ?: "Téléchargement Movie X"
                     val label = info.outputData.getString("versionLabel") ?: info.progress.getString("versionLabel") ?: info.tagValue("versionLabel:") ?: "Vidéo"
                     val percent = info.progress.getInt("progressPercent", if (info.state == WorkInfo.State.SUCCEEDED) 100 else 0)
