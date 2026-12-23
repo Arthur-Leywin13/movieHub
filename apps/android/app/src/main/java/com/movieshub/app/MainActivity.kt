@@ -209,7 +209,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, CATEGORIES, SEARCH, DETAIL, BULK_DOWNLOAD, PLAYER, DOWNLOADS, PROFILE, SETTINGS, AUTH, FAVORITES, HISTORY }
+private enum class Screen { HOME, CATEGORIES, SEARCH, DETAIL, BULK_DOWNLOAD, PLAYER, DOWNLOADS, PROFILE, SETTINGS, AUTH, FAVORITES, HISTORY, NOTIFICATIONS }
 
 data class SessionUser(val id: String, val email: String, val displayName: String)
 data class AuthSessionData(val user: SessionUser, val accessToken: String, val refreshToken: String, val expiresAtMillis: Long)
@@ -256,6 +256,7 @@ private object SecureSessionStore {
     fun clear(context: Context) { preferences(context).edit().clear().apply() }
 }
 
+private data class InboxMessage(val id: String, val title: String, val body: String, val unread: Boolean)
 private data class HomeRow(val title: String, val items: List<MediaItem>)
 
 internal data class Genre(val slug: String, val name: String)
@@ -679,6 +680,11 @@ private fun MoviesHubApp(
     var activeFilter by remember { mutableStateOf("Tous") }
     var genres by remember { mutableStateOf<List<Genre>>(emptyList()) }
     var genreRows by remember { mutableStateOf<List<HomeRow>>(emptyList()) }
+    var inbox by remember { mutableStateOf<List<InboxMessage>>(emptyList()) }
+    var unread by remember { mutableStateOf(0) }
+    var inboxError by remember { mutableStateOf<String?>(null) }
+    var followed by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var followError by remember { mutableStateOf<String?>(null) }
     var media by remember {
         mutableStateOf(
             runCatching {
@@ -717,6 +723,25 @@ private fun MoviesHubApp(
     var historyProgress by remember { mutableStateOf<Map<String, Pair<Int, Int>>>(emptyMap()) }
     var favoriteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
+    LaunchedEffect(session?.user?.id, screen == Screen.NOTIFICATIONS) {
+        val current = session ?: run { inbox = emptyList(); unread = 0; followed = emptySet(); return@LaunchedEffect }
+        runCatching { MoviesHubApi.authorizedGet("/me/notifications?limit=50", current) }.onSuccess { (updated, raw) ->
+            session = updated; SecureSessionStore.save(context, updated)
+            val root = JSONObject(raw); val arr = root.optJSONArray("items")
+            inbox = buildList { if (arr != null) for (i in 0 until arr.length()) {
+                val row = arr.optJSONObject(i) ?: continue
+                val n = row.optJSONObject("notification") ?: continue
+                add(InboxMessage(row.optString("id"), n.optString("title"), n.optString("body"), row.isNull("readAt")))
+            } }
+            unread = root.optInt("unread"); inboxError = null
+        }.onFailure { inboxError = "Impossible de charger les notifications" }
+        runCatching { MoviesHubApi.authorizedGet("/me/follows?limit=50", current) }.onSuccess { (_, raw) ->
+            val arr = JSONObject(raw).optJSONArray("items")
+            followed = buildSet { if (arr != null) for (i in 0 until arr.length()) {
+                arr.optJSONObject(i)?.optJSONObject("content")?.optString("id")?.let { add(it) }
+            } }
+        }
+    }
     LaunchedEffect(session?.user?.id) {
         val current = session ?: return@LaunchedEffect
         runCatching { MoviesHubApi.authorizedGet("/me/favorites", current) }
@@ -794,7 +819,8 @@ private fun MoviesHubApp(
                 ) {
                     when (screen) {
                         Screen.HOME -> HomeScreen(
-                            media, loading, error, adsAllowed, genreRows,
+                            media, loading, error, adsAllowed, genreRows, unread,
+                            onNotifications = { if (session == null) navigate(Screen.AUTH) else navigate(Screen.NOTIFICATIONS) },
                             onFilterChange = { filter ->
                                 val type = when (filter) {
                                     "Films" -> "MOVIE"
@@ -866,9 +892,42 @@ private fun MoviesHubApp(
                                 }
                             }
                         )
+                        Screen.NOTIFICATIONS -> InboxScreen(inbox, inboxError, onBack = { goBack() }, onRead = { message ->
+                            val current = session
+                            if (current != null && message.unread) scope.launch {
+                                runCatching { MoviesHubApi.authorizedPost("/me/notifications/" + message.id + "/read", current, JSONObject()) }.onSuccess { (updated, _) ->
+                                    session = updated; SecureSessionStore.save(context, updated)
+                                    inbox = inbox.map { if (it.id == message.id) it.copy(unread = false) else it }; unread = (unread - 1).coerceAtLeast(0)
+                                }.onFailure { inboxError = "Impossible de marquer comme lu" }
+                            }
+                        }, onReadAll = {
+                            val current = session
+                            if (current != null) scope.launch {
+                                runCatching { MoviesHubApi.authorizedPost("/me/notifications/read-all", current, JSONObject()) }.onSuccess { (updated, _) ->
+                                    session = updated; SecureSessionStore.save(context, updated); inbox = inbox.map { it.copy(unread = false) }; unread = 0
+                                }.onFailure { inboxError = "Impossible de marquer comme lu" }
+                            }
+                        })
                         Screen.DETAIL -> DetailScreen(
                             selected, detailLoading,
                             isFavorite = selected?.id in favoriteIds,
+                            isFollowed = selected?.id in followed,
+                            followError = followError,
+                            onFollow = {
+                                val item = selected; val current = session
+                                if (current == null) navigate(Screen.AUTH)
+                                else if (item != null) scope.launch {
+                                    val wasFollowed = item.id in followed
+                                    runCatching {
+                                        if (wasFollowed) MoviesHubApi.deleteAuthorized("/me/follows/" + item.id, current)
+                                        else MoviesHubApi.putAuthorized("/me/follows/" + item.id, current, JSONObject().put("notifyNewEpisodes", true).put("notifyNewSeasons", true))
+                                    }.onSuccess { updated ->
+                                        session = updated; SecureSessionStore.save(context, updated)
+                                        followed = if (wasFollowed) followed - item.id else followed + item.id
+                                        followError = null
+                                    }.onFailure { followError = "Impossible de modifier le suivi" }
+                                }
+                            },
                             onBack = { goBack() },
                             onDownload = { version, title ->
                                 enqueuePrivateDownload(context, selected, version, title)
@@ -1254,7 +1313,7 @@ private fun StartIoBannerAd(modifier: Modifier = Modifier) {
 
 @Composable
 private fun HomeScreen(
-    media: List<MediaItem>, loading: Boolean, error: String?, showAds: Boolean, genreRows: List<HomeRow>,
+    media: List<MediaItem>, loading: Boolean, error: String?, showAds: Boolean, genreRows: List<HomeRow>, unread: Int, onNotifications: () -> Unit,
     onFilterChange: (String) -> Unit,
     onCategories: () -> Unit, onSearch: () -> Unit, onSelect: (MediaItem) -> Unit
 ) {
@@ -1281,6 +1340,12 @@ private fun HomeScreen(
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     MovieHubText("MOVIEHUB", color = UiColors.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
                     MovieHubText("Ton prochain univers commence ici", color = UiColors.muted, fontSize = 10.sp)
+                }
+                IconButton(onClick = onNotifications) {
+                    Box {
+                        Icon(Icons.Default.Notifications, "Notifications", tint = UiColors.text, modifier = Modifier.size(25.dp))
+                        if (unread > 0) Box(Modifier.align(Alignment.TopEnd).size(9.dp).clip(RoundedCornerShape(50)).background(UiColors.accent))
+                    }
                 }
                 IconButton(onClick = onSearch) {
                     Icon(Icons.Default.Search, "Rechercher", tint = UiColors.text, modifier = Modifier.size(25.dp))
@@ -1778,6 +1843,7 @@ private fun DetailScreen(
     item: MediaItem?,
     loading: Boolean,
     isFavorite: Boolean,
+    isFollowed: Boolean, followError: String?, onFollow: () -> Unit,
     onBack: () -> Unit,
     onDownload: (VideoVersion, String) -> Unit,
     onBulkDownload: (MediaItem, SeasonItem, List<EpisodeItem>) -> Unit,
@@ -1871,6 +1937,12 @@ private fun DetailScreen(
         }
         Column(Modifier.padding(horizontal = 18.dp, vertical = 18.dp)) {
             if (loading) LinearProgressIndicator(color = UiColors.accent, modifier = Modifier.fillMaxWidth())
+            if (item != null && item.type.uppercase() in listOf("SERIES", "ANIME")) {
+                Button(onClick = onFollow) { MovieHubText(if (isFollowed) "Ne plus suivre" else "Suivre la série") }
+                MovieHubText("Recevoir les nouveaux épisodes et saisons", color = UiColors.muted, fontSize = 12.sp)
+                followError?.let { MovieHubText(it, color = UiColors.muted, fontSize = 12.sp) }
+                Spacer(Modifier.height(12.dp))
+            }
             MovieHubText("Synopsis", color = UiColors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             MovieHubText(
@@ -3936,5 +4008,24 @@ private fun SettingsScreen(
         SocialLinksSection()
         Spacer(Modifier.height(18.dp))
         MovieHubText("Les préférences sont enregistrées sur cet appareil.", color = UiColors.muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun InboxScreen(messages: List<InboxMessage>, error: String?, onBack: () -> Unit, onRead: (InboxMessage) -> Unit, onReadAll: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Retour", tint = UiColors.text) }
+            MovieHubText("Notifications", color = UiColors.text, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        }
+        TextButton(onClick = onReadAll) { MovieHubText("Tout marquer comme lu", color = UiColors.accent) }
+        error?.let { MovieHubText(it, color = UiColors.muted) }
+        if (messages.isEmpty() && error == null) MovieHubText("Aucune notification pour le moment.", color = UiColors.muted)
+        messages.forEach { msg ->
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(UiColors.panel).clickable { onRead(msg) }.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                MovieHubText((if (msg.unread) "●  " else "") + msg.title, color = if (msg.unread) UiColors.accent else UiColors.text, fontWeight = FontWeight.Bold)
+                MovieHubText(msg.body, color = UiColors.muted, fontSize = 14.sp)
+            }
+        }
     }
 }
