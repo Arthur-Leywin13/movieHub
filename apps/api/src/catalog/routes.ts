@@ -6,9 +6,10 @@ import {
 import { ActorResolver, CATALOG_ROLES, requireRole } from '../auth/actor.ts';
 import type { CatalogAdminService, CreateVersionInput } from './admin-service.ts';
 import type { CatalogReadService } from './read-service.ts';
+import type { NotificationService } from '../notifications/service.ts';
 import { CONTENT_TYPES, PUBLICATION_STATUSES, SETTABLE_STATUSES, SUBTITLE_FORMATS, type ContentChanges } from './rules.ts';
 
-export function registerCatalogRoutes(router: Router, deps: { admin: CatalogAdminService; read: CatalogReadService; actors: ActorResolver; onView?: (contentId: string) => void }): void {
+export function registerCatalogRoutes(router: Router, deps: { admin: CatalogAdminService; read: CatalogReadService; actors: ActorResolver; notifications?: NotificationService; onView?: (contentId: string) => void }): void {
   const { admin, read, actors } = deps;
   const on = (method: string, path: string, h: Handler): void => void router.add(method, path, h);
   const ctxOf = (req: { ip: string; requestId: string }) => ({ ip: req.ip, requestId: req.requestId });
@@ -18,6 +19,23 @@ export function registerCatalogRoutes(router: Router, deps: { admin: CatalogAdmi
     return a;
   };
   const id = (req: Parameters<Handler>[0]): string => uuidParam(req.params['id']);
+
+  // Une campagne interne pour les abonnés après publication effective.
+  const notifyFollowers = async (actor: Awaited<ReturnType<typeof editor>>, type: 'NEW_EPISODE' | 'NEW_SEASON', contentId: string, entityId: string, label: string, ctx: { ip: string; requestId: string }) => {
+    if (!deps.notifications) return;
+    try {
+      const content = await read.assertVisible(contentId);
+      await deps.notifications.createCampaign(actor, {
+        type, audience: 'FOLLOWERS', contentId,
+        title: content.title + ' : ' + label,
+        body: label + ' est disponible dans le catalogue.',
+        dedupeKey: type + ':' + entityId,
+      }, ctx);
+    } catch (error) {
+      // Une publication ne doit pas échouer si la notification échoue.
+      console.error('Notification de publication non envoyée', error);
+    }
+  };
 
   // ================= Lecture publique =================
   on('GET', '/contents', async (req) => {
@@ -167,7 +185,10 @@ export function registerCatalogRoutes(router: Router, deps: { admin: CatalogAdmi
 
   on('POST', '/admin/seasons/:id/status', async (req) => {
     const actor = await editor(req);
-    return { status: 200, body: { season: await admin.setSeasonStatus(actor, id(req), oneOf(asObject(req.body), 'status', SETTABLE_STATUSES), ctxOf(req)) } };
+    const status = oneOf(asObject(req.body), 'status', SETTABLE_STATUSES);
+    const season = await admin.setSeasonStatus(actor, id(req), status, ctxOf(req));
+    if (status === 'PUBLISHED') await notifyFollowers(actor, 'NEW_SEASON', season.contentId, season.id, 'Saison ' + season.number, ctxOf(req));
+    return { status: 200, body: { season } };
   });
 
   on('POST', '/admin/seasons/:id/episodes', async (req) => {
@@ -205,7 +226,15 @@ export function registerCatalogRoutes(router: Router, deps: { admin: CatalogAdmi
 
   on('POST', '/admin/episodes/:id/status', async (req) => {
     const actor = await editor(req);
-    return { status: 200, body: { episode: await admin.setEpisodeStatus(actor, id(req), oneOf(asObject(req.body), 'status', SETTABLE_STATUSES), ctxOf(req)) } };
+    const status = oneOf(asObject(req.body), 'status', SETTABLE_STATUSES);
+    const episode = await admin.setEpisodeStatus(actor, id(req), status, ctxOf(req));
+    if (status === 'PUBLISHED' && deps.notifications) {
+      try {
+        const { season } = await read.seasonEpisodes(episode.seasonId);
+        await notifyFollowers(actor, 'NEW_EPISODE', season.contentId, episode.id, 'Épisode ' + episode.number, ctxOf(req));
+      } catch (error) { console.error('Saison non disponible pour notification', error); }
+    }
+    return { status: 200, body: { episode } };
   });
 
   // ================= Versions vidéo et sous-titres =================
