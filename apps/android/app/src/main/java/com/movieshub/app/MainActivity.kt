@@ -36,6 +36,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.*
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -3078,6 +3080,29 @@ private fun ProfileScreen(session: AuthSessionData?, onSessionUpdated: (AuthSess
     var purchaseReference by remember { mutableStateOf<String?>(null) }
     var purchaseUrl by remember { mutableStateOf<String?>(null) }
     var purchaseForGift by remember { mutableStateOf(false) }
+    var exchangeRates by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    LaunchedEffect(purchaseDialog) {
+        if (purchaseDialog) {
+            exchangeRates = withContext(Dispatchers.IO) {
+                runCatching {
+                    val connection = (URL("https://open.er-api.com/v6/latest/HTG").openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 7000
+                        readTimeout = 7000
+                        requestMethod = "GET"
+                    }
+                    try {
+                        val raw = connection.inputStream.bufferedReader().use { it.readText() }
+                        val root = JSONObject(raw)
+                        check(root.optString("result") == "success")
+                        val rates = root.getJSONObject("rates")
+                        val usd = rates.optDouble("USD", 0.0)
+                        val eur = rates.optDouble("EUR", 0.0)
+                        if (usd > 0.0 && eur > 0.0) usd to eur else null
+                    } finally { connection.disconnect() }
+                }.getOrNull()
+            }
+        }
+    }
     val scope = rememberCoroutineScope()
     LaunchedEffect(session?.user?.id, uidReload) {
         uid = null
@@ -3230,185 +3255,243 @@ private fun ProfileScreen(session: AuthSessionData?, onSessionUpdated: (AuthSess
         }
     }
     if (purchaseDialog) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = { if (!purchaseBusy) purchaseDialog = false },
-            title = { MovieHubText("Abonnement Premium", color = UiColors.text, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(
-                    Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            BoxWithConstraints(
+                Modifier.fillMaxSize().background(Color(0xB8000000)).padding(horizontal = 10.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.96f),
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color(0xFF101116),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF34343C))
                 ) {
-                    MovieHubText("Choisis ton forfait (30 jours)", color = UiColors.muted, fontSize = 12.sp)
-                    listOf(
-                        Triple("BASIC", "Basic", "500 Gdes"),
-                        Triple("INTERMEDIATE", "Intermédiaire", "850 Gdes"),
-                        Triple("ULTRA", "Ultra", "1 000 Gdes")
-                    ).forEach { (code, name, price) ->
-                        val selected = purchasePlan == code
-                        val features = when (code) {
-                            "BASIC" -> listOf("Sans publicité", "1 appareil")
-                            "INTERMEDIATE" -> listOf("Sans publicité", "Téléchargements simultanés", "1 appareil")
-                            else -> listOf("Sans publicité", "Téléchargements simultanés", "Jusqu’à 2 appareils")
+                    Column(
+                        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                MovieHubText("MOVIESHUB", color = Color(0xFFD5B978), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                                MovieHubText("PREMIUM", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                            }
+                            IconButton(onClick = { if (!purchaseBusy) purchaseDialog = false }) {
+                                Icon(Icons.Default.Close, contentDescription = "Fermer", tint = Color.White)
+                            }
                         }
-                        Surface(
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                                .clickable { purchasePlan = code },
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (selected) UiColors.accent.copy(alpha = 0.12f) else UiColors.panel,
-                            border = androidx.compose.foundation.BorderStroke(
-                                if (selected) 1.5.dp else 1.dp,
-                                if (selected) UiColors.accent else UiColors.border
-                            )
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                                .background(Brush.linearGradient(listOf(Color(0xFF29251C), Color(0xFF17181E))))
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        MovieHubText(name, color = UiColors.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                        MovieHubText("30 jours", color = UiColors.muted, fontSize = 10.sp)
+                            MovieHubText("TON DIVERTISSEMENT. SANS LIMITES.", color = Color(0xFFE5CD98), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            MovieHubText("Choisis ton expérience.", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                            MovieHubText("Profite de fonctionnalités Premium avec 100 Gdes de réduction sur chaque forfait.", color = Color(0xFFC2C0C5), fontSize = 12.sp)
+                        }
+                        MovieHubText("FORFAITS · 30 JOURS", color = Color(0xFFC5A96F), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        listOf(
+                            Triple("BASIC", "Basic", 500),
+                            Triple("INTERMEDIATE", "Intermédiaire", 850),
+                            Triple("ULTRA", "Ultra", 1000)
+                        ).forEach { (code, name, price) ->
+                            val selected = purchasePlan == code
+                            val oldPrice = price + 100
+                            val usd = exchangeRates?.first
+                            val eur = exchangeRates?.second
+                            val features = when (code) {
+                                "BASIC" -> listOf("Publicités supprimées", "1 appareil autorisé")
+                                "INTERMEDIATE" -> listOf("Tous les avantages Basic", "Téléchargements simultanés", "1 appareil autorisé")
+                                else -> listOf("Tous les avantages Intermediate", "Jusqu’à 2 appareils sélectionnés")
+                            }
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).clickable { purchasePlan = code },
+                                shape = RoundedCornerShape(17.dp),
+                                color = if (selected) Color(0xFF24221D) else Color(0xFF191A20),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    if (selected) 1.7.dp else 1.dp,
+                                    if (selected) Color(0xFFD0B477) else Color(0xFF383941)
+                                )
+                            ) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            MovieHubText(name.uppercase(), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                            MovieHubText("30 jours", color = Color(0xFFAAAAB3), fontSize = 10.sp)
+                                        }
+                                        Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF473B25)) {
+                                            MovieHubText("−100 Gdes", color = Color(0xFFE8CE96), fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
+                                        }
+                                        RadioButton(selected = selected, onClick = { purchasePlan = code }, colors = RadioButtonDefaults.colors(selectedColor = Color(0xFFD0B477)))
                                     }
-                                    MovieHubText(price, color = UiColors.accent, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                                    RadioButton(selected = selected, onClick = { purchasePlan = code }, colors = RadioButtonDefaults.colors(selectedColor = UiColors.accent))
-                                }
-                                features.forEach { feature ->
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                                        Icon(Icons.Default.Check, null, tint = UiColors.accent, modifier = Modifier.size(15.dp))
-                                        Spacer(Modifier.width(7.dp))
-                                        MovieHubText(feature, color = UiColors.muted, fontSize = 11.sp)
+                                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                        MovieHubText(
+                                            String.format(java.util.Locale.US, "%,d Gdes", oldPrice).replace(',', ' '),
+                                            color = Color(0xFF92929B), fontSize = 11.sp,
+                                            modifier = Modifier.padding(bottom = 4.dp)
+                                        )
+                                        MovieHubText(
+                                            String.format(java.util.Locale.US, "%,d Gdes", price).replace(',', ' '),
+                                            color = Color(0xFFF0D7A0), fontSize = 23.sp, fontWeight = FontWeight.ExtraBold
+                                        )
                                     }
+                                    if (usd != null && eur != null) {
+                                        MovieHubText(
+                                            String.format(java.util.Locale.US, "$%.2f  ·  %.2f €", price * usd, price * eur),
+                                            color = Color(0xFFD1D0D5), fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                                        )
+                                    } else {
+                                        MovieHubText("Conversion USD / EUR momentanément indisponible", color = Color(0xFF92929B), fontSize = 10.sp)
+                                    }
+                                    HorizontalDivider(color = Color(0xFF3A3940))
+                                    features.forEach { feature ->
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Default.CheckCircle, null, tint = Color(0xFFD0B477), modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(7.dp))
+                                            MovieHubText(feature, color = Color(0xFFD6D5DA), fontSize = 11.sp)
+                                        }
+                                    }
+                                    if (selected) MovieHubText("SÉLECTIONNÉ", color = Color(0xFFE2C78E), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                                 }
                             }
                         }
-                    }
-                    HorizontalDivider(color = UiColors.border)
-                    MovieHubText("Méthode de paiement", color = UiColors.muted, fontSize = 12.sp)
-                    listOf("moncash" to "MonCash", "natcash" to "NatCash", "card" to "Visa / Mastercard").forEach { (code, label) ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { paymentMethod = code },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(selected = paymentMethod == code, onClick = { paymentMethod = code }, colors = RadioButtonDefaults.colors(selectedColor = UiColors.accent))
-                            MovieHubText(label, color = UiColors.text, fontSize = 13.sp)
-                        }
-                    }
-                    HorizontalDivider(color = UiColors.border)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = purchaseForGift, onCheckedChange = { purchaseForGift = it }, colors = CheckboxDefaults.colors(checkedColor = UiColors.accent))
-                        MovieHubText("Offrir à une autre personne", color = UiColors.text, fontSize = 13.sp)
-                    }
-                    if (purchaseForGift) {
-                        OutlinedTextField(
-                            value = recipientUid,
-                            onValueChange = { recipientUid = it.trim() },
-                            label = { Text("UID du bénéficiaire") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = movieHubTextFieldColors()
+                        MovieHubText(
+                            if (exchangeRates != null) "Équivalents calculés avec un taux de change en ligne. Le montant débité reste celui en gourdes affiché par le prestataire."
+                            else "Les conversions en devises seront affichées dès que le taux de change sera disponible. Le tarif officiel reste en gourdes.",
+                            color = Color(0xFF9999A2), fontSize = 10.sp
                         )
-                    }
-                    if (purchaseReference != null) {
-                        MovieHubText("Référence : " + purchaseReference, color = UiColors.accent, fontSize = 11.sp)
-                    }
-                    if (purchaseMessage != null) {
-                        MovieHubText(purchaseMessage!!, color = if (purchaseMessage!!.contains("activé", true)) UiColors.accent else MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                    }
-                    if (purchaseBusy) LinearProgressIndicator(color = UiColors.accent, modifier = Modifier.fillMaxWidth())
-                    MovieHubText("L’abonnement n’est activé qu’après confirmation du paiement par Tranzak. Ne ferme pas la page de paiement avant la fin.", color = UiColors.muted, fontSize = 11.sp)
-                }
-            },
-            confirmButton = {
-                Column(horizontalAlignment = Alignment.End) {
-                    TextButton(
-                        enabled = !purchaseBusy && purchaseReference == null,
-                        onClick = {
-                            val current = session ?: return@TextButton
-                            purchaseBusy = true
-                            purchaseMessage = null
-                            scope.launch {
-                                runCatching {
-                                    val body = JSONObject()
-                                        .put("plan", purchasePlan)
-                                        .put("paymentMethod", paymentMethod)
-                                    if (purchaseForGift) {
-                                        if (recipientUid.isBlank()) error("Saisis l’UID du bénéficiaire.")
-                                        body.put("recipientUid", recipientUid)
-                                    }
-                                    val (updated, raw) = MoviesHubApi.authorizedPost("/me/subscription/purchases", current, body)
-                                    onSessionUpdated(updated)
-                                    val response = JSONObject(raw)
-                                    val url = response.optString("paymentUrl").takeIf { it.startsWith("https://") }
-                                        ?: error("Tranzak n’a pas fourni de lien de paiement sécurisé.")
-                                    val reference = response.optString("reference").takeIf { it.isNotBlank() }
-                                        ?: error("Référence de paiement manquante.")
-                                    purchaseReference = reference
-                                    purchaseUrl = url
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                }.onFailure { purchaseMessage = it.message ?: "Impossible de démarrer le paiement." }
-                                purchaseBusy = false
+                        HorizontalDivider(color = Color(0xFF393A42))
+                        MovieHubText("MÉTHODE DE PAIEMENT", color = Color(0xFFC5A96F), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        listOf("moncash" to "MonCash", "natcash" to "NatCash", "card" to "Visa / Mastercard").forEach { (code, label) ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                    .background(if (paymentMethod == code) Color(0xFF24221D) else Color.Transparent)
+                                    .clickable { paymentMethod = code }.padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(selected = paymentMethod == code, onClick = { paymentMethod = code }, colors = RadioButtonDefaults.colors(selectedColor = Color(0xFFD0B477)))
+                                MovieHubText(label, color = Color.White, fontSize = 13.sp)
                             }
                         }
-                    ) { MovieHubText("Continuer vers le paiement", color = UiColors.accent, fontSize = 12.sp) }
-                    if (purchaseUrl != null) {
-                        TextButton(
-                            enabled = !purchaseBusy,
+                        HorizontalDivider(color = Color(0xFF393A42))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = purchaseForGift, onCheckedChange = { purchaseForGift = it }, colors = CheckboxDefaults.colors(checkedColor = Color(0xFFD0B477)))
+                            MovieHubText("Offrir cet abonnement", color = Color.White, fontSize = 13.sp)
+                        }
+                        if (purchaseForGift) {
+                            OutlinedTextField(
+                                value = recipientUid,
+                                onValueChange = { recipientUid = it.trim() },
+                                label = { Text("UID du bénéficiaire") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = movieHubTextFieldColors()
+                            )
+                        }
+                        if (purchaseReference != null) MovieHubText("Référence : " + purchaseReference, color = Color(0xFFE2C78E), fontSize = 11.sp)
+                        if (purchaseMessage != null) {
+                            MovieHubText(
+                                purchaseMessage!!,
+                                color = if (purchaseMessage!!.contains("activé", true)) Color(0xFFD0B477) else MaterialTheme.colorScheme.error,
+                                fontSize = 12.sp
+                            )
+                        }
+                        if (purchaseBusy) LinearProgressIndicator(color = Color(0xFFD0B477), modifier = Modifier.fillMaxWidth())
+                        MovieHubText("Activation uniquement après confirmation du paiement par Tranzak.", color = Color(0xFF9999A2), fontSize = 10.sp)
+                        Button(
+                            enabled = !purchaseBusy && purchaseReference == null,
                             onClick = {
-                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(purchaseUrl))) }
-                                    .onFailure { purchaseMessage = "Impossible d’ouvrir le lien de paiement." }
-                            }
-                        ) { MovieHubText("Rouvrir la page de paiement", color = UiColors.accent, fontSize = 12.sp) }
-                    }
-                    TextButton(
-                        enabled = !purchaseBusy && purchaseReference != null,
-                        onClick = {
-                            val current = session ?: return@TextButton
-                            val reference = purchaseReference ?: return@TextButton
-                            purchaseBusy = true
-                            purchaseMessage = null
-                            scope.launch {
-                                runCatching {
-                                    val (updated, raw) = MoviesHubApi.authorizedGet(
-                                        "/me/subscription/purchases/" + Uri.encode(reference), current
-                                    )
-                                    onSessionUpdated(updated)
-                                    JSONObject(raw).optString("status").uppercase()
-                                }.onSuccess { status ->
-                                    when (status) {
-                                        "SUCCEEDED" -> {
-                                            purchaseMessage = if (purchaseForGift) "Cadeau Premium activé pour le bénéficiaire." else "Abonnement activé avec succès."
-                                            if (!purchaseForGift) {
-                                                runCatching {
-                                                    val (subscriptionSession, subscriptionRaw) =
-                                                        MoviesHubApi.authorizedGet("/me/subscription", current)
-                                                    onSessionUpdated(subscriptionSession)
-                                                    val subscription = JSONObject(subscriptionRaw).optJSONObject("subscription")
-                                                    hasSubscription = subscription != null
-                                                    deviceMax = subscription?.optInt("maxDevices", 1) ?: 1
-                                                }.onFailure {
-                                                    // Le paiement est confirmé côté serveur ; le profil sera rafraîchi à sa prochaine ouverture.
-                                                    hasSubscription = true
+                                val current = session ?: return@Button
+                                purchaseBusy = true
+                                purchaseMessage = null
+                                scope.launch {
+                                    runCatching {
+                                        val body = JSONObject().put("plan", purchasePlan).put("paymentMethod", paymentMethod)
+                                        if (purchaseForGift) {
+                                            if (recipientUid.isBlank()) error("Saisis l’UID du bénéficiaire.")
+                                            body.put("recipientUid", recipientUid)
+                                        }
+                                        val (updated, raw) = MoviesHubApi.authorizedPost("/me/subscription/purchases", current, body)
+                                        onSessionUpdated(updated)
+                                        val response = JSONObject(raw)
+                                        val url = response.optString("paymentUrl").takeIf { it.startsWith("https://") }
+                                            ?: error("Tranzak n’a pas fourni de lien de paiement sécurisé.")
+                                        val reference = response.optString("reference").takeIf { it.isNotBlank() }
+                                            ?: error("Référence de paiement manquante.")
+                                        purchaseReference = reference
+                                        purchaseUrl = url
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                    }.onFailure { purchaseMessage = it.message ?: "Impossible de démarrer le paiement." }
+                                    purchaseBusy = false
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD0B477), contentColor = Color(0xFF17140E)),
+                            shape = RoundedCornerShape(13.dp)
+                        ) {
+                            MovieHubText("Continuer vers le paiement", color = Color(0xFF17140E), fontWeight = FontWeight.Bold)
+                        }
+                        if (purchaseUrl != null) {
+                            TextButton(
+                                enabled = !purchaseBusy,
+                                onClick = {
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(purchaseUrl))) }
+                                        .onFailure { purchaseMessage = "Impossible d’ouvrir le lien de paiement." }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { MovieHubText("Rouvrir la page de paiement", color = Color(0xFFE2C78E), fontSize = 12.sp) }
+                        }
+                        TextButton(
+                            enabled = !purchaseBusy && purchaseReference != null,
+                            onClick = {
+                                val current = session ?: return@TextButton
+                                val reference = purchaseReference ?: return@TextButton
+                                purchaseBusy = true
+                                purchaseMessage = null
+                                scope.launch {
+                                    runCatching {
+                                        val (updated, raw) = MoviesHubApi.authorizedGet("/me/subscription/purchases/" + Uri.encode(reference), current)
+                                        onSessionUpdated(updated)
+                                        JSONObject(raw).optString("status").uppercase()
+                                    }.onSuccess { status ->
+                                        when (status) {
+                                            "SUCCEEDED" -> {
+                                                purchaseMessage = if (purchaseForGift) "Cadeau Premium activé pour le bénéficiaire." else "Abonnement activé avec succès."
+                                                if (!purchaseForGift) {
+                                                    runCatching {
+                                                        val (subscriptionSession, subscriptionRaw) = MoviesHubApi.authorizedGet("/me/subscription", current)
+                                                        onSessionUpdated(subscriptionSession)
+                                                        val subscription = JSONObject(subscriptionRaw).optJSONObject("subscription")
+                                                        hasSubscription = subscription != null
+                                                        deviceMax = subscription?.optInt("maxDevices", 1) ?: 1
+                                                    }.onFailure { hasSubscription = true }
                                                 }
                                             }
+                                            "FAILED", "REFUNDED" -> {
+                                                purchaseMessage = "Le paiement n’a pas été validé. Vérifie auprès de ton opérateur avant de recommencer."
+                                                purchaseReference = null
+                                                purchaseUrl = null
+                                            }
+                                            else -> purchaseMessage = "Paiement encore en attente. Attends la confirmation puis vérifie à nouveau."
                                         }
-                                        "FAILED", "REFUNDED" -> {
-                                            purchaseMessage = "Le paiement n’a pas été validé. Vérifie auprès de ton opérateur avant de recommencer."
-                                            purchaseReference = null
-                                            purchaseUrl = null
-                                        }
-                                        else -> purchaseMessage = "Paiement encore en attente. Attends la confirmation puis vérifie à nouveau."
-                                    }
-                                }.onFailure { purchaseMessage = it.message ?: "Impossible de vérifier le paiement." }
-                                purchaseBusy = false
-                            }
-                        }
-                    ) { MovieHubText("Vérifier le paiement", color = UiColors.accent, fontSize = 12.sp) }
+                                    }.onFailure { purchaseMessage = it.message ?: "Impossible de vérifier le paiement." }
+                                    purchaseBusy = false
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { MovieHubText("Vérifier le paiement", color = Color(0xFFE2C78E), fontSize = 12.sp) }
+                        TextButton(
+                            enabled = !purchaseBusy,
+                            onClick = { purchaseDialog = false },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { MovieHubText("Fermer", color = Color(0xFF9999A2)) }
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { if (!purchaseBusy) purchaseDialog = false }) {
-                    MovieHubText("Fermer", color = UiColors.muted)
-                }
-            },
-            containerColor = UiColors.panel
-        )
+            }
+        }
     }
     if (profileInfoDialog != null) {
         val isSupport = profileInfoDialog == "Aide & support"
